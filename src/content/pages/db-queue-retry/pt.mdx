@@ -1,0 +1,52 @@
+---
+title: Fila no banco com retry
+summary: O pedido só grava uma linha pending; um worker agendado reivindica a linha com FOR UPDATE SKIP LOCKED, envia e, se falhar, tenta de novo com espera crescente até desistir.
+kind: system-design
+tags: [fila, postgresql, retry]
+order: 120
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## Quando usar
+
+Quando um pedido precisa disparar algo lento ou instável, como um e-mail, e o resultado não precisa sair na mesma resposta. Na história, é o SMS para as famílias. No meu portfólio, é o formulário de contato: o visitante recebe `202` assim que a mensagem está gravada, e o e-mail para mim sai depois.
+
+A tabela que já existe vira a fila. Não há RabbitMQ nem Redis: só uma coluna `status` e uma coluna `next_attempt_at` em `contact_messages`. Isso cabe quando o volume é pequeno e o banco já está lá. Se fossem milhares de mensagens por segundo, ou vários consumidores diferentes para o mesmo evento, eu iria para um broker.
+
+## Como está no código
+
+- `ContactSubmissionController` insere a linha (`ContactSubmissionController.java:27-31`). O `status` nasce `pending` pelo `DEFAULT` da migração, e um `CHECK` só aceita `pending`, `sending`, `sent` e `failed` (`V1__create_contact_messages.sql:7` e `16`).
+- `ContactDeliveryWorker.deliver` roda com `@Scheduled(fixedDelay)`, 60 s por padrão (`ContactDeliveryWorker.java:22`), e faz até dez reivindicações por rodada (`:28`).
+- A reivindicação é um único `UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1)`. Ela muda o status para `sending`, soma 1 em `attempts` e põe `next_attempt_at` 300 s à frente, que é o lease (`:30-36`).
+- O envio de sucesso só grava `sent` se a linha ainda está `sending` com o mesmo `attempts` (`:45-49`).
+- Na falha, a linha volta para `pending` com espera de `60 << min(attempts - 1, 8)` segundos, ou vai para `failed` se `attempts >= 5` (`:50-56`). Com no máximo cinco tentativas, o teto de 8 nunca entra em jogo: as esperas são 1, 2, 4 e 8 minutos.
+- No começo da rodada, uma varredura marca `failed` as linhas que gastaram as cinco tentativas e cujo último lease venceu (`:24-27`).
+
+O compose de produção tem duas instâncias da API, `api` e `api-b` (`compose.production.yaml:42` e `95-101`), com a mesma configuração. O worker só existe quando `portfolio.contact.mail.enabled` está `true` (`ContactDeliveryWorker.java:12`), e aí as duas instâncias o rodam contra a mesma tabela. É esse o caso que o `SKIP LOCKED` resolve.
+
+## Por que SKIP LOCKED
+
+Sem ele, `FOR UPDATE` faria o worker B esperar a trava do A soltar e, depois, pegar a mesma linha. Com `SKIP LOCKED`, B ignora o que está travado e vai para a próxima linha devida. Como o `UPDATE` reivindica e devolve a linha (`RETURNING`) na mesma instrução, a trava dura só esse comando. O e-mail é enviado depois, sem transação aberta.
+
+O lease cobre o que a trava não cobre: um worker que cai depois de reivindicar. A linha fica em `sending`, mas a consulta aceita `sending` com `next_attempt_at` no passado. Passados 5 minutos, outro worker a retoma.
+
+## Pelo menos uma vez
+
+A entrega é *at least once*. Se o SMTP aceitar o e-mail e o processo cair antes do `UPDATE` para `sent`, o lease vence e a mensagem é enviada de novo. A conferência de `attempts` impede que um worker atrasado sobrescreva o estado de uma tentativa mais nova, mas não desfaz um e-mail que já saiu. Para um aviso de contato para mim mesmo, um e-mail repetido é aceitável.
+
+## Prós e contras
+
+**Prós**
+
+- A resposta ao visitante não depende do SMTP. Se o provedor cair, as mensagens esperam no banco.
+- Nenhuma peça nova de infraestrutura: o PostgreSQL que já existe faz o papel de fila.
+- Várias instâncias podem consumir a mesma tabela sem pegar a mesma linha.
+- A espera dobra a cada falha, então um provedor fora do ar não recebe uma tentativa por minuto.
+
+**Contras**
+
+- O worker pergunta ao banco a cada 60 s mesmo sem nada para fazer, e uma mensagem nova espera até a próxima rodada.
+- E-mail repetido é possível, como em qualquer fila *at least once*.
+- Uma linha `failed` fica parada. Ela aparece com esse status na caixa de entrada do admin (`ContactMessage.java:39`), com o texto da mensagem, mas não há alerta nem reenvio automático.

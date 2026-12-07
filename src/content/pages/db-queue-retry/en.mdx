@@ -1,0 +1,52 @@
+---
+title: Database queue with retry
+summary: The request only stores a pending row; a scheduled worker claims it with FOR UPDATE SKIP LOCKED, sends it and, on failure, retries with a growing wait until it gives up.
+kind: system-design
+tags: [queue, postgresql, retry]
+order: 120
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+When a request has to set off something slow or unreliable, like an email, and the outcome doesn't need to be in the same response. In the story, that's the SMS to the families. In my portfolio, it's the contact form: the visitor gets a `202` as soon as the message is stored, and the email to me goes out later.
+
+The table that already exists becomes the queue. There's no RabbitMQ or Redis, just a `status` column and a `next_attempt_at` column on `contact_messages`. That works when the volume is small and the database is already there. At thousands of messages per second, or with several different consumers of the same event, I'd move to a broker.
+
+## How the code does it
+
+- `ContactSubmissionController` inserts the row (`ContactSubmissionController.java:27-31`). `status` starts as `pending` through the migration's `DEFAULT`, and a `CHECK` accepts only `pending`, `sending`, `sent` and `failed` (`V1__create_contact_messages.sql:7` and `16`).
+- `ContactDeliveryWorker.deliver` runs with `@Scheduled(fixedDelay)`, 60 s by default (`ContactDeliveryWorker.java:22`), and makes up to ten claims per round (`:28`).
+- A claim is one `UPDATE ... WHERE id = (SELECT ... FOR UPDATE SKIP LOCKED LIMIT 1)`. It sets the status to `sending`, adds 1 to `attempts` and moves `next_attempt_at` 300 s ahead, which is the lease (`:30-36`).
+- A successful send writes `sent` only if the row is still `sending` with the same `attempts` (`:45-49`).
+- On failure, the row goes back to `pending` with a wait of `60 << min(attempts - 1, 8)` seconds, or to `failed` once `attempts >= 5` (`:50-56`). With at most five attempts the cap of 8 never kicks in: the waits are 1, 2, 4 and 8 minutes.
+- At the start of each round, a sweep marks as `failed` the rows that used up all five attempts and whose last lease ran out (`:24-27`).
+
+The production compose file has two API instances, `api` and `api-b` (`compose.production.yaml:42` and `95-101`), with the same configuration. The worker only exists when `portfolio.contact.mail.enabled` is `true` (`ContactDeliveryWorker.java:12`), and then both instances run it against the same table. That's the case `SKIP LOCKED` handles.
+
+## Why SKIP LOCKED
+
+Without it, `FOR UPDATE` would make worker B wait for A's lock to be released and then take the same row. With `SKIP LOCKED`, B ignores whatever is locked and moves to the next due row. Because the `UPDATE` claims the row and returns it (`RETURNING`) in one statement, the lock lasts only for that command. The email is sent afterwards, with no transaction open.
+
+The lease covers what the lock doesn't: a worker that dies after claiming. The row stays in `sending`, but the query also accepts `sending` rows whose `next_attempt_at` is in the past. After 5 minutes, another worker picks it up again.
+
+## At least once
+
+Delivery is *at least once*. If SMTP accepts the email and the process dies before the `UPDATE` to `sent`, the lease runs out and the message goes out again. Checking `attempts` stops a late worker from overwriting a newer attempt's state, but it can't take back an email that already left. For a contact notice sent to myself, a duplicate email is acceptable.
+
+## Pros and cons
+
+**Pros**
+
+- The visitor's response doesn't depend on SMTP. If the provider goes down, messages wait in the database.
+- No new piece of infrastructure: the PostgreSQL that's already there acts as the queue.
+- Several instances can consume the same table without taking the same row.
+- The wait doubles after each failure, so a provider that's down doesn't get hit once a minute.
+
+**Cons**
+
+- The worker asks the database every 60 s even when there's nothing to do, and a new message waits for the next round.
+- Duplicate emails are possible, as with any at-least-once queue.
+- A `failed` row just sits there. It shows up with that status in the admin inbox (`ContactMessage.java:39`), message text included, but there is no alert and no automatic resend.
