@@ -100,3 +100,13 @@ test('CRLF files are sliced without \\r', async () => {
   assert.equal(out.code, 'line 3\nline 4\nline 5');
   assert.ok(!out.code.includes('\r'));
 });
+
+test('a slice that is empty or whitespace-only rejects with repo, commit and path', async () => {
+  const body = ['a', '', '   ', '\t', 'b'].join('\n');
+  for (const lines of [[2, 2], [2, 4]] as const) {
+    await assert.rejects(
+      fetchSnippet({ ...ref, lines: [...lines] }, { fetch: fakeFetch(body).fn, cacheDir: await freshDir() }),
+      (e: Error) => /empty/.test(e.message) && e.message.includes(`jg-abreu/portfolio@${COMMIT}:api/X.java`),
+    );
+  }
+});

@@ -60,5 +60,9 @@ export async function fetchSnippet(
       `Snippet ${label(ref)}: lines ${start}-${end} are beyond end of file (${lines.length} lines)`,
     );
   }
-  return { code: lines.slice(start - 1, end).join('\n'), url: githubBlobUrl(ref) };
+  const code = lines.slice(start - 1, end).join('\n');
+  if (code.trim() === '') {
+    throw new Error(`Snippet ${label(ref)}: lines ${start}-${end} are empty or whitespace only`);
+  }
+  return { code, url: githubBlobUrl(ref) };
 }
