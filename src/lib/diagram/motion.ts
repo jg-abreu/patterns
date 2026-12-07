@@ -1,5 +1,5 @@
 // Pure helpers for the motion layer (no DOM): the browser script animates with these.
-import type { DiagramNode } from './types.ts';
+import type { Diagram, DiagramNode } from './types.ts';
 
 const NUMBER = /\d+(?:\.\d+)?/g;
 
@@ -93,4 +93,41 @@ export function waves(messages: { wave?: number }[]): number[][] {
     else groups.set(w, [i]);
   });
   return [...groups.entries()].sort((x, y) => x[0] - y[0]).map(([, list]) => list);
+}
+
+export type TokenBox = { x: number; y: number; w: number; h: number };
+
+/**
+ * Where every token is drawn for one step (null = hidden). Same rules as the validator:
+ * a node counts as having a sublabel when it has one or any step relabels it, and each node
+ * lays its tokens out for count = (highest visible slot on it) + 1.
+ */
+export function tokenLayout(
+  d: Diagram,
+  tokens: Record<string, { at: string; slot: number } | null>,
+): Record<string, TokenBox | null> {
+  const relabeled = new Set(d.steps.flatMap((s) => Object.keys(s.labels ?? {})));
+  const byId = new Map(d.nodes.map((n) => [n.id, n]));
+  const highest = new Map<string, number>();
+  for (const place of Object.values(tokens)) {
+    if (place) highest.set(place.at, Math.max(highest.get(place.at) ?? 0, place.slot));
+  }
+  const out: Record<string, TokenBox | null> = {};
+  for (const [id, place] of Object.entries(tokens)) {
+    const node = place ? byId.get(place.at) : undefined;
+    out[id] =
+      place && node
+        ? tokenRect(node, place.slot, (highest.get(place.at) ?? 0) + 1, Boolean(node.sublabel) || relabeled.has(node.id))
+        : null;
+  }
+  return out;
+}
+
+/** Average glyph width of the 11px token text; rough on purpose (no DOM at build time). */
+const TOKEN_CHAR_W = 6.2;
+
+/** The token's label, cut with an ellipsis when it would not fit a token `w` wide. */
+export function fitTokenLabel(label: string, w: number): string {
+  const max = Math.max(1, Math.floor((w - TOKEN_PAD) / TOKEN_CHAR_W));
+  return label.length <= max ? label : `${label.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
 }

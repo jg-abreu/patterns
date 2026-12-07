@@ -3,7 +3,7 @@
 // Theory / In-my-project code tabs on the right). The HTML is the first step, fully drawn, plus an
 // ordered list of every step, so it reads fine without JavaScript; step-player.ts takes over in the
 // browser and hides that list.
-import { LABEL_DY_PLAIN, LABEL_DY_WITH_SUB, SUBLABEL_DY } from '../lib/diagram/motion.ts';
+import { fitTokenLabel, LABEL_DY_PLAIN, LABEL_DY_WITH_SUB, SUBLABEL_DY, tokenLayout } from '../lib/diagram/motion.ts';
 import { computeStepState } from '../lib/diagram/step-state.ts';
 import type { Diagram, DiagramNode } from '../lib/diagram/types.ts';
 import { t, type Locale } from '../lib/i18n.ts';
@@ -72,6 +72,9 @@ const edges = diagram.edges.map((e) => {
 const nodeClass = (id: string) => (first.nodes[id] === 'idle' ? 'node' : `node is-${first.nodes[id]}`);
 const edgeClass = (id: string) => (first.edges[id] === 'idle' ? 'edge' : `edge is-${first.edges[id]}`);
 const [vw, vh] = diagram.viewBox;
+// Tokens are drawn where step 1 puts them; the ones it hides are drawn hidden (no JavaScript
+// shows exactly step 1). The player moves them with a CSS transform.
+const firstTokens = tokenLayout(diagram, first.tokens);
 const total = diagram.steps.length;
 ---
 
@@ -84,8 +87,8 @@ const total = diagram.steps.length;
 >
 	<script type="application/json" data-diagram set:html={payload} />
 
-	<div class="stage">
-		<svg class="diagram" viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true" focusable="false">
+	<div class="canvas">
+		<svg class="diagram" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
 			<defs>
 				<marker id={`${uid}-arrow`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
 					<path d="M0 0L10 5L0 10z" class="arrow-head"></path>
@@ -122,11 +125,43 @@ const total = diagram.steps.length;
 					);
 				})
 			}
+			<g data-tokens>
+				{
+					(diagram.tokens ?? []).map((tk) => {
+						const box = firstTokens[tk.id];
+						const w = box?.w ?? 48;
+						const label = tk.label[locale];
+						return (
+							<g
+								class={box ? 'token' : 'token is-hidden'}
+								data-token={tk.id}
+								data-token-label={label}
+								data-kind={tk.kind}
+								style={box ? `transform:translate(${r(box.x)}px, ${r(box.y)}px)` : undefined}
+							>
+								<rect width={r(w)} height="20" rx="10" />
+								<text x={r(w / 2)} y="14" text-anchor="middle">
+									{fitTokenLabel(label, w)}
+								</text>
+							</g>
+						);
+					})
+				}
+			</g>
+			<g data-messages></g>
 		</svg>
 
 		<div class="controls" data-controls hidden>
 			<button type="button" class="btn" data-prev disabled>← {t(locale, 'prev')}</button>
 			<button type="button" class="btn btn-next" data-next disabled={!first.canNext}>{t(locale, 'next')} →</button>
+			<button
+				type="button"
+				class="btn btn-play"
+				data-play
+				aria-pressed="false"
+				data-play-label={`▶︎ ${t(locale, 'play')}`}
+				data-pause-label={`⏸︎ ${t(locale, 'pause')}`}
+			>{`▶︎ ${t(locale, 'play')}`}</button>
 			<span class="dots" aria-hidden="true">
 				{diagram.steps.map((_, i) => <span class={i === 0 ? 'on' : undefined} data-dot />)}
 			</span>
@@ -197,7 +232,6 @@ const total = diagram.steps.length;
 		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 		gap: 1.25rem;
 		align-items: start;
-		margin-block: 1.5rem;
 	}
 
 	.player:focus {
@@ -208,14 +242,14 @@ const total = diagram.steps.length;
 		display: none !important;
 	}
 
-	/* Stacked: diagram, controls, narration, code. */
+	/* Stacked: diagram, controls, narration, code; each part as tall as its content. */
 	@media (max-width: 759.98px) {
 		.player {
 			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 
-	.stage,
+	.canvas,
 	.side {
 		display: flex;
 		flex-direction: column;
@@ -232,6 +266,51 @@ const total = diagram.steps.length;
 		border: 1px solid var(--line);
 		border-radius: var(--radius);
 		font-family: var(--font-sans);
+	}
+
+	/*
+	 * Full-screen stage (spec 4, addendum), only with JavaScript: the page gives the player a fixed
+	 * height (the rest of the screen) and every column fills it. The diagram panel grows to the
+	 * column, the SVG scales inside it (meet, centered) and the controls sit under it. On the right
+	 * the narration takes its own height and the code pane everything left, scrolling inside.
+	 */
+	@media (min-width: 760px) {
+		.player.is-enhanced {
+			/* Controls, narration and tabs grow a little on big screens, like the diagram. */
+			font-size: clamp(1rem, 0.85rem + 0.25vw, 1.2rem);
+			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+			grid-template-rows: minmax(0, 1fr);
+			align-items: stretch;
+			min-height: 0;
+		}
+
+		.player.is-enhanced .canvas,
+		.player.is-enhanced .side {
+			min-height: 0;
+		}
+
+		.player.is-enhanced .diagram {
+			flex: 1 1 0;
+			min-height: 0;
+			height: 100%;
+		}
+
+		.player.is-enhanced .pane:not([hidden]) {
+			display: flex;
+			flex: 1 1 0;
+			flex-direction: column;
+			min-height: 0;
+		}
+
+		.player.is-enhanced .pane :global(pre) {
+			flex: 1 1 0;
+			min-height: 0;
+			max-height: none;
+			/* The diagram scales with the screen; the code and narration follow, within limits. */
+			font-size: clamp(0.8rem, 0.55rem + 0.35vw, 1.05rem);
+		}
+
+
 	}
 
 	/* Nodes */
@@ -336,6 +415,79 @@ const total = diagram.steps.length;
 		}
 	}
 
+	/* Tokens: items that live in a box and slide between boxes. */
+	.token {
+		transition: transform 0.6s var(--ease), opacity 0.3s var(--ease);
+	}
+
+	.token.no-motion {
+		transition: none;
+	}
+
+	.token.is-hidden {
+		opacity: 0;
+	}
+
+	.token rect {
+		fill: color-mix(in srgb, var(--brand-2) 22%, var(--surface));
+		stroke: var(--brand-2);
+		stroke-width: 1.25;
+	}
+
+	.token text {
+		fill: var(--fg);
+		font-size: 11px;
+		font-weight: 600;
+	}
+
+	/* Message pills travelling along the edges (created by motion-player.ts). */
+	/* Created at runtime, so outside Astro's scoping: :global, kept under the player. */
+	.player :global(.msg) {
+		pointer-events: none;
+		transition: opacity 0.2s var(--ease);
+	}
+
+	.player :global(.msg.is-out) {
+		opacity: 0;
+	}
+
+	.player :global(.msg rect),
+	.player :global(.msg circle) {
+		fill: var(--accent);
+		stroke: var(--surface);
+		stroke-width: 2;
+	}
+
+	.player :global(.msg text) {
+		fill: var(--on-accent);
+		font-size: 11px;
+		font-weight: 600;
+	}
+
+	/* Something changed in this box. */
+	.node.is-pulse rect {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: step-player-pulse 0.5s var(--ease);
+	}
+
+	@keyframes step-player-pulse {
+		40% {
+			transform: scale(1.06);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.token,
+		.player :global(.msg) {
+			transition: none;
+		}
+
+		.node.is-pulse rect {
+			animation: none;
+		}
+	}
+
 	/* Controls */
 	.controls {
 		display: flex;
@@ -351,7 +503,7 @@ const total = diagram.steps.length;
 		border-radius: 999px;
 		color: var(--fg);
 		font: inherit;
-		font-size: 0.875rem;
+		font-size: 0.875em;
 		cursor: pointer;
 	}
 
@@ -359,6 +511,11 @@ const total = diagram.steps.length;
 		background: var(--accent);
 		border-color: var(--accent);
 		color: var(--on-accent);
+	}
+
+	.btn-play[aria-pressed='true'] {
+		border-color: var(--brand);
+		color: var(--brand);
 	}
 
 	.btn:disabled {
@@ -372,8 +529,8 @@ const total = diagram.steps.length;
 	}
 
 	.dots span {
-		width: 0.5rem;
-		height: 0.5rem;
+		width: 0.5em;
+		height: 0.5em;
 		background: var(--line);
 		border-radius: 50%;
 		transition: background 0.25s var(--ease);
@@ -386,7 +543,7 @@ const total = diagram.steps.length;
 	.count {
 		margin-left: auto;
 		color: var(--fg-muted);
-		font-size: 0.8rem;
+		font-size: 0.8em;
 	}
 
 	/* Narration and code */
@@ -402,7 +559,7 @@ const total = diagram.steps.length;
 	.narration p {
 		margin: 0.25rem 0 0;
 		color: var(--fg-muted);
-		font-size: 0.95rem;
+		font-size: 0.95em;
 	}
 
 	.tabs {
@@ -417,7 +574,7 @@ const total = diagram.steps.length;
 		border-radius: 999px;
 		color: var(--fg-muted);
 		font: inherit;
-		font-size: 0.8rem;
+		font-size: 0.8em;
 		font-weight: 600;
 		cursor: pointer;
 	}
@@ -445,7 +602,7 @@ const total = diagram.steps.length;
 		flex-wrap: wrap;
 		gap: 0.25rem 0.75rem;
 		margin: 0.5rem 0 0;
-		font-size: 0.8rem;
+		font-size: 0.8em;
 	}
 
 	.source a {

@@ -8,6 +8,8 @@ export const localeNames: Record<Locale, string> = { en: 'English', pt: 'Portugu
 export const en = {
 	prev: 'Previous',
 	next: 'Next',
+	play: 'Play',
+	pause: 'Pause',
 	stepOf: 'step {n} of {total}',
 	tabTheory: 'Theory',
 	tabMine: 'In my project',
@@ -27,6 +29,8 @@ export type UiKey = keyof typeof en;
 const pt: Record<UiKey, string> = {
 	prev: 'Anterior',
 	next: 'Próximo',
+	play: 'Reproduzir',
+	pause: 'Pausar',
 	stepOf: 'passo {n} de {total}',
 	tabTheory: 'Teoria',
 	tabMine: 'No meu projeto',

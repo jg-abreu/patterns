@@ -22,3 +22,10 @@ test('every UI key exists and is non-empty in both languages', () => {
 		}
 	}
 });
+
+test('play and pause labels for the step player', () => {
+	assert.equal(t('pt', 'play'), 'Reproduzir');
+	assert.equal(t('en', 'play'), 'Play');
+	assert.equal(t('pt', 'pause'), 'Pausar');
+	assert.equal(t('en', 'pause'), 'Pause');
+});

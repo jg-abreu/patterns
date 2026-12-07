@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { minTokenNodeHeight, numericTween, textBottom, tokenRect, waves } from './motion.ts';
-import type { DiagramNode } from './types.ts';
+import { fitTokenLabel, minTokenNodeHeight, numericTween, textBottom, tokenLayout, tokenRect, waves } from './motion.ts';
+import type { Diagram, DiagramNode } from './types.ts';
 
 test('numericTween interpolates integers', () => {
   assert.equal(numericTween('total 3', 'total 7', 0.5), 'total 5');
@@ -86,4 +86,45 @@ test('tokenRect clamps slot into [0, count-1]', () => {
 test('tokenRect keeps width >= 24 for a large count', () => {
   const node: DiagramNode = { id: 'n', label: { pt: 'N', en: 'N' }, x: 0, y: 0, w: 120, h: 120 };
   assert.equal(tokenRect(node, 0, 50).w, 24);
+});
+
+const layoutDiagram: Diagram = {
+  viewBox: [400, 200],
+  nodes: [
+    { id: 'a', label: { pt: 'A', en: 'A' }, x: 0, y: 0, w: 200, h: 100 },
+    { id: 'b', label: { pt: 'B', en: 'B' }, x: 200, y: 0, w: 200, h: 100 },
+  ],
+  edges: [],
+  tokens: [
+    { id: 't1', label: { pt: 'um', en: 'one' } },
+    { id: 't2', label: { pt: 'dois', en: 'two' } },
+    { id: 't3', label: { pt: 'tres', en: 'three' } },
+  ],
+  steps: [
+    { title: { pt: 'x', en: 'x' }, text: { pt: 'x', en: 'x' }, labels: { b: { pt: 'y', en: 'y' } }, code: {} },
+  ],
+  code: { theory: { lang: 'java', source: 'x' } },
+};
+
+test('tokenLayout uses count = highest visible slot + 1 per node and the relabel rule', () => {
+  const layout = tokenLayout(layoutDiagram, { t1: { at: 'a', slot: 0 }, t2: { at: 'a', slot: 2 }, t3: { at: 'b', slot: 0 } });
+  const [a, b] = layoutDiagram.nodes;
+  assert.deepEqual(layout.t1, tokenRect(a, 0, 3, false));
+  assert.deepEqual(layout.t2, tokenRect(a, 2, 3, false));
+  // b is relabeled in a step, so it counts as having a sublabel.
+  assert.deepEqual(layout.t3, tokenRect(b, 0, 1, true));
+});
+
+test('tokenLayout keeps hidden tokens null', () => {
+  const layout = tokenLayout(layoutDiagram, { t1: null, t2: { at: 'a', slot: 0 }, t3: null });
+  assert.equal(layout.t1, null);
+  assert.equal(layout.t3, null);
+  assert.deepEqual(layout.t2, tokenRect(layoutDiagram.nodes[0], 0, 1, false));
+});
+
+test('fitTokenLabel keeps short labels and ellipsizes long ones', () => {
+  assert.equal(fitTokenLabel('Ana', 96), 'Ana');
+  const fitted = fitTokenLabel('matrícula muito comprida', 40);
+  assert.ok(fitted.endsWith('…'));
+  assert.ok(fitted.length < 'matrícula muito comprida'.length);
 });

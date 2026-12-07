@@ -21,43 +21,93 @@ const { title, summary, projects } = entry.data;
 const mine = page.diagram.code.mine;
 ---
 
-<Base locale={locale} title={title} description={summary} slug={slug}>
-	<main id="main" class="page">
-		<h1>{title}</h1>
-		<p class="summary">{summary}</p>
-		<StepPlayer diagram={page.diagram} locale={locale} />
-		<div class="prose">
-			<Content />
+<Base locale={locale} title={title} description={summary} slug={slug} wide>
+	<main id="main">
+		<div class="screen">
+			<div class="intro">
+				<h1>{title}</h1>
+				<p class="summary">{summary}</p>
+			</div>
+			<StepPlayer diagram={page.diagram} locale={locale} />
 		</div>
-		{
-			projects.length > 0 && (
-				<section class="where">
-					<h2>{t(locale, 'whereItAppears')}</h2>
-					<ul>
-						{projects.map((project) => (
-							<li>
-								<a href={`https://github.com/jg-abreu/${project.repo}`}>{project.repo}</a>
-								{project.portfolioId && (
-									<a href={`https://joaoabreu.dev/${locale}/projects/${project.portfolioId}/`}>joaoabreu.dev</a>
-								)}
-								{mine && mine.repo === project.repo && <a href={githubBlobUrl(mine)}>{t(locale, 'viewOnGitHub')}</a>}
-							</li>
-						))}
-					</ul>
-				</section>
-			)
-		}
+		<div class="page after">
+			<div class="prose">
+				<Content />
+			</div>
+			{
+				projects.length > 0 && (
+					<section class="where">
+						<h2>{t(locale, 'whereItAppears')}</h2>
+						<ul>
+							{projects.map((project) => (
+								<li>
+									<a href={`https://github.com/jg-abreu/${project.repo}`}>{project.repo}</a>
+									{project.portfolioId && (
+										<a href={`https://joaoabreu.dev/${locale}/projects/${project.portfolioId}/`}>joaoabreu.dev</a>
+									)}
+									{mine && mine.repo === project.repo && <a href={githubBlobUrl(mine)}>{t(locale, 'viewOnGitHub')}</a>}
+								</li>
+							))}
+						</ul>
+					</section>
+				)
+			}
+		</div>
 	</main>
 </Base>
 
 <style>
+	/*
+	 * The stage (spec 4, addendum): the title band and the player fill the screen under the sticky
+	 * header, edge to edge. The fixed height only applies once the player is enhanced; without
+	 * JavaScript (and below 760px) everything keeps its natural height.
+	 */
+	.screen {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		padding: 0.75rem clamp(0.75rem, 1.5vw, 1.5rem) 1rem;
+	}
+
+	@media (min-width: 760px) {
+		.screen:has(:global(.player.is-enhanced)) {
+			height: calc(100dvh - var(--header-height) - 1px);
+			min-height: 34rem;
+		}
+
+		.screen > :global(.player.is-enhanced) {
+			flex: 1 1 0;
+			min-height: 0;
+		}
+	}
+
+	.intro {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.15rem 1.25rem;
+	}
+
+	.intro h1 {
+		margin: 0;
+		font-size: clamp(1.35rem, 1.1rem + 0.8vw, 1.9rem);
+		line-height: 1.2;
+		letter-spacing: -0.02em;
+	}
+
 	.summary {
+		margin: 0;
 		color: var(--fg-muted);
-		font-size: 1.1rem;
+		font-size: 0.95rem;
+		line-height: 1.45;
+	}
+
+	.after {
+		padding-top: 1.5rem;
 	}
 
 	.prose {
-		margin-block: 2rem;
+		margin-block: 0 2rem;
 	}
 
 	.where ul {

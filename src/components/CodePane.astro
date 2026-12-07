@@ -2,6 +2,8 @@
 // One <div data-line="n"> per line (1-based) so the player can light up whole lines.
 // Colors come from both themes as CSS variables (--shiki-light / --shiki-dark); the
 // stylesheet below picks one, following the site's theme switch.
+// The <pre> is focusable (tabindex 0) so keyboard users can scroll it, and so arrow keys pressed
+// after clicking in it scroll the code instead of changing the step.
 import { codeToTokens, type BundledLanguage } from 'shiki';
 
 interface Props {
@@ -23,7 +25,7 @@ const style = (s: Record<string, string> | undefined) =>
 	s ? Object.entries(s).map(([k, v]) => `${k}:${v}`).join(';') : undefined;
 ---
 
-<pre class="code" id={id} data-lang={lang}><code>{
+<pre class="code" id={id} data-lang={lang} tabindex="0"><code>{
 	tokens.map((line, i) => (
 		<div data-line={i + 1} class={highlight.includes(i + 1) ? 'hl' : undefined}>{
 			line.map((token) => <span style={style(token.htmlStyle)}>{token.content}</span>)

@@ -1,24 +1,42 @@
-// Browser side of StepPlayer.astro: keeps {index, tab} per player and, on every click, key or tab
-// switch, recomputes the step with computeStepState (the same function the build used for the
-// first step) and applies it as classes and text.
-import { computeStepState, type CodeTab } from '../lib/diagram/step-state.ts';
+// Browser side of StepPlayer.astro: keeps {index, tab, playing} per player and, on every click, key
+// or tab switch, recomputes the step with computeStepState (the same function the build used for
+// the first step) and applies it. Moving forward exactly one step (Next, →, ▶) also animates it
+// through motion-player.ts; any other move applies the final state at once.
+import { tokenLayout } from '../lib/diagram/motion.ts';
+import { computeStepState, type CodeTab, type StepState } from '../lib/diagram/step-state.ts';
 import type { Diagram } from '../lib/diagram/types.ts';
 import { isLocale, type Locale } from '../lib/i18n.ts';
+import { moveTokens, playMessages, pulse, tweenLabel } from './motion-player.ts';
 
 const NODE_CLASSES = ['is-active', 'is-done', 'is-dim'];
 const EDGE_CLASSES = ['is-static', 'is-flow'];
+/** Reading pause between steps while playing, after the step's messages arrive. */
+const READ_MS = 2500;
+
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 function setClass(el: Element, all: string[], state: string) {
 	for (const c of all) el.classList.toggle(c, c === `is-${state}`);
 }
 
-/** Scrolls a long code pane (not the page) so the first highlighted line is visible. */
-function reveal(pre: HTMLElement, line: HTMLElement | undefined) {
-	if (!line || pre.scrollHeight <= pre.clientHeight) return;
-	const top = line.offsetTop;
-	if (top < pre.scrollTop || top + line.offsetHeight > pre.scrollTop + pre.clientHeight) {
-		pre.scrollTop = Math.max(0, top - pre.clientHeight / 3);
-	}
+function setText(el: Element, value: string) {
+	if (el.textContent !== value) el.textContent = value;
+}
+
+/**
+ * Scrolls a code pane (not the page) so the highlighted lines are in view: the whole block,
+ * centered, when it fits; otherwise its first line near the top.
+ */
+function reveal(pre: HTMLElement, lit: HTMLElement[]) {
+	if (lit.length === 0 || pre.scrollHeight <= pre.clientHeight) return;
+	const first = lit[0];
+	const last = lit[lit.length - 1];
+	const top = first.offsetTop;
+	const bottom = last.offsetTop + last.offsetHeight;
+	if (top >= pre.scrollTop && bottom <= pre.scrollTop + pre.clientHeight) return;
+	const room = pre.clientHeight - (bottom - top);
+	const target = room > 0 ? top - room / 2 : top - 8;
+	pre.scrollTo({ top: Math.max(0, target), behavior: reducedMotion.matches ? 'auto' : 'smooth' });
 }
 
 function setup(root: HTMLElement) {
@@ -30,32 +48,51 @@ function setup(root: HTMLElement) {
 	const stepOf = root.dataset.stepOf ?? '{n}/{total}';
 	const total = diagram.steps.length;
 
+	const svg = root.querySelector<SVGSVGElement>('svg.diagram')!;
 	const prev = root.querySelector<HTMLButtonElement>('[data-prev]')!;
 	const next = root.querySelector<HTMLButtonElement>('[data-next]')!;
+	const play = root.querySelector<HTMLButtonElement>('[data-play]')!;
 	const count = root.querySelector<HTMLElement>('[data-count]')!;
 	const title = root.querySelector<HTMLElement>('[data-title]')!;
 	const text = root.querySelector<HTMLElement>('[data-text]')!;
 	const dots = [...root.querySelectorAll<HTMLElement>('[data-dot]')];
-	const nodes = [...root.querySelectorAll<SVGGElement>('[data-node]')];
+	const nodes = new Map([...root.querySelectorAll<SVGGElement>('[data-node]')].map((el) => [el.dataset.node!, el]));
 	const edges = [...root.querySelectorAll<SVGGElement>('[data-edge]')];
 	const labels = [...root.querySelectorAll<SVGTextElement>('[data-label]')];
 	const edgeLabels = [...root.querySelectorAll<SVGTextElement>('[data-edge-label]')];
+	const tokens = [...root.querySelectorAll<SVGGElement>('[data-token]')];
 	const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 	const panes = [...root.querySelectorAll<HTMLElement>('[data-pane]')];
 
 	let index = 0;
 	let tab: CodeTab = 'theory';
+	let shown: StepState | null = null;
+	let motion: AbortController | null = null;
+	let playing = false;
+	let playRun = 0;
 
-	function render() {
+	/**
+	 * Applies step `index`. With `animate` (and motion allowed): messages travel first, then labels
+	 * count or fade, changed nodes pulse and tokens slide. Resolves when the messages have arrived
+	 * (or at once). Any earlier animation is aborted first, which jumps it to its final state.
+	 */
+	function render(animate: boolean): Promise<void> {
+		motion?.abort();
+		const ctrl = new AbortController();
+		motion = ctrl;
+		const before = shown;
 		const s = computeStepState(diagram, index, locale, tab);
-		for (const el of nodes) setClass(el, NODE_CLASSES, s.nodes[el.dataset.node!] ?? 'idle');
-		for (const el of edges) setClass(el, EDGE_CLASSES, s.edges[el.dataset.edge!] ?? 'idle');
-		for (const el of labels) el.textContent = s.nodeLabels[el.dataset.label!] ?? '';
-		for (const el of edgeLabels) el.textContent = s.edgeLabels[el.dataset.edgeLabel!] ?? '';
+		shown = s;
+		const moving = animate && before !== null && !reducedMotion.matches;
 
-		title.textContent = s.title;
-		text.textContent = s.text;
-		count.textContent = stepOf.replace('{n}', String(index + 1)).replace('{total}', String(total));
+		for (const [id, el] of nodes) setClass(el, NODE_CLASSES, s.nodes[id] ?? 'idle');
+		for (const el of edges) setClass(el, EDGE_CLASSES, s.edges[el.dataset.edge!] ?? 'idle');
+		for (const el of edgeLabels) setText(el, s.edgeLabels[el.dataset.edgeLabel!] ?? '');
+
+		// Only real changes reach the aria-live region (a tab switch must not re-announce the step).
+		setText(title, s.title);
+		setText(text, s.text);
+		setText(count, stepOf.replace('{n}', String(index + 1)).replace('{total}', String(total)));
 		dots.forEach((dot, i) => dot.classList.toggle('on', i <= index));
 
 		// A button that just got disabled would drop focus to <body> and break the arrow keys.
@@ -72,29 +109,109 @@ function setup(root: HTMLElement) {
 			const lines = [...pane.querySelectorAll<HTMLElement>('[data-line]')];
 			for (const line of lines) line.classList.toggle('hl', s.lines.includes(Number(line.dataset.line)));
 			const pre = pane.querySelector<HTMLElement>('pre');
-			if (pre) reveal(pre, lines.find((l) => l.classList.contains('hl')));
+			if (pre) reveal(pre, lines.filter((l) => l.classList.contains('hl')));
 		}
+
+		const layout = tokenLayout(diagram, s.tokens);
+		if (!moving || !before) {
+			for (const el of labels) setText(el, s.nodeLabels[el.dataset.label!] ?? '');
+			moveTokens(tokens, layout, { animate: false });
+			return Promise.resolve();
+		}
+
+		const arrived = playMessages(root, svg, s.messages, { reduced: false, signal: ctrl.signal });
+		void arrived.then(() => {
+			if (ctrl.signal.aborted) return;
+			// A node pulses when its label changes or it just became active.
+			const changed = new Set<string>();
+			for (const el of labels) {
+				const id = el.dataset.label!;
+				const from = before.nodeLabels[id] ?? '';
+				const to = s.nodeLabels[id] ?? '';
+				void tweenLabel(el, from, to, false, ctrl.signal);
+				if (from !== to) changed.add(id);
+			}
+			for (const id of nodes.keys()) if (s.nodes[id] === 'active' && before.nodes[id] !== 'active') changed.add(id);
+			for (const id of changed) pulse(nodes.get(id)!);
+			moveTokens(tokens, layout, { animate: true });
+		});
+		// Labels must be right even if this is aborted before the messages arrive.
+		ctrl.signal.addEventListener('abort', () => {
+			for (const el of labels) setText(el, s.nodeLabels[el.dataset.label!] ?? '');
+		});
+		return arrived;
 	}
 
-	function go(to: number) {
+	function go(to: number): Promise<void> {
 		const clamped = Math.min(Math.max(to, 0), total - 1);
-		if (clamped === index) return;
+		if (clamped === index) return Promise.resolve();
+		const forwardOne = clamped === index + 1;
 		index = clamped;
-		render();
+		return render(forwardOne);
 	}
 
-	prev.addEventListener('click', () => go(index - 1));
-	next.addEventListener('click', () => go(index + 1));
+	function setPlaying(on: boolean) {
+		if (playing === on) return;
+		playing = on;
+		playRun += 1;
+		play.setAttribute('aria-pressed', String(on));
+		setText(play, on ? play.dataset.pauseLabel! : play.dataset.playLabel!);
+	}
+
+	const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+	async function autoplay() {
+		const run = playRun;
+		const still = () => playing && run === playRun;
+		if (index >= total - 1) {
+			await go(0); // from the end, ▶ starts over
+			await wait(READ_MS);
+		}
+		while (still() && index < total - 1) {
+			await go(index + 1);
+			if (!still() || index >= total - 1) break;
+			await wait(READ_MS);
+		}
+		if (run === playRun) setPlaying(false);
+	}
+
+	const stop = () => setPlaying(false);
+
+	play.addEventListener('click', () => {
+		if (playing) stop();
+		else {
+			setPlaying(true);
+			void autoplay();
+		}
+	});
+	prev.addEventListener('click', () => {
+		stop();
+		void go(index - 1);
+	});
+	next.addEventListener('click', () => {
+		stop();
+		void go(index + 1);
+	});
 	for (const b of tabs) {
 		b.addEventListener('click', () => {
+			stop();
 			tab = b.dataset.tab === 'mine' ? 'mine' : 'theory';
-			render(); // the step stays where it was
+			void render(false); // the step stays where it was
 		});
 	}
+	// Any other click in the player (the diagram, the code) also pauses.
+	root.addEventListener('pointerdown', (e) => {
+		if (!(e.target instanceof Element && e.target.closest('[data-play]'))) stop();
+	});
 	root.addEventListener('keydown', (e) => {
+		const target = e.target instanceof Element ? e.target : null;
+		const onPlay = target?.closest('[data-play]') && (e.key === 'Enter' || e.key === ' ');
+		if (!onPlay && !['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) stop();
 		if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-		if (e.key === 'ArrowLeft') go(index - 1);
-		else if (e.key === 'ArrowRight') go(index + 1);
+		// Inside the code pane the arrows scroll it sideways.
+		if (target?.closest('pre')) return;
+		if (e.key === 'ArrowLeft') void go(index - 1);
+		else if (e.key === 'ArrowRight') void go(index + 1);
 		else return;
 		e.preventDefault();
 	});
@@ -103,7 +220,7 @@ function setup(root: HTMLElement) {
 	for (const el of root.querySelectorAll<HTMLElement>('[data-controls], [data-narration], [data-tabs]')) el.hidden = false;
 	root.querySelector<HTMLElement>('[data-steps]')!.hidden = true;
 	root.classList.add('is-enhanced');
-	render();
+	void render(false);
 }
 
 for (const root of document.querySelectorAll<HTMLElement>('[data-step-player]')) setup(root);

@@ -9,9 +9,11 @@ interface Props {
 	description: string;
 	/** Page slug without locale; the language switch keeps it. Omit on the index. */
 	slug?: string;
+	/** Full-width page (the step player's stage): the header spans the window too. */
+	wide?: boolean;
 }
 
-const { locale, title, description, slug } = Astro.props;
+const { locale, title, description, slug, wide = false } = Astro.props;
 const site = Astro.site ?? new URL('https://patterns.joaoabreu.dev');
 const canonical = new URL(localePath(locale, slug), site).href;
 
@@ -52,7 +54,7 @@ const themeBootstrap = `(function(){var d=document.documentElement,t=null;try{t=
 	</head>
 	<body>
 		<a class="skip-link" href="#main">{t(locale, 'skipToContent')}</a>
-		<header class="site-header">
+		<header class={wide ? 'site-header is-wide' : 'site-header'}>
 			<div class="header-inner">
 				<a class="brand" href={localePath(locale)}>
 					<span class="brand-mark" aria-hidden="true">{'{ }'}</span>
@@ -255,6 +257,12 @@ const themeBootstrap = `(function(){var d=document.documentElement,t=null;try{t=
 		min-height: var(--header-height);
 		margin: 0 auto;
 		padding: 0.6rem var(--gutter);
+	}
+
+	/* Same side padding as the stage below it. */
+	.is-wide .header-inner {
+		max-width: none;
+		padding-inline: clamp(0.75rem, 1.5vw, 1.5rem);
 	}
 
 	.brand {
