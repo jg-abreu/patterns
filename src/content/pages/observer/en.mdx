@@ -11,7 +11,7 @@ projects:
 
 ## When to use it
 
-Reach for it when a change in one place has to trigger reactions somewhere else, and the thing that changes shouldn't depend on the things that react. In the theory example, `Pedido` (an order) doesn't need to know that email, stock or invoicing exist. It just says it has been paid.
+Reach for it when a change in one place has to trigger reactions somewhere else, and the thing that changes shouldn't depend on the things that react. In the online shop story, `Pedido` (an order) doesn't need to know that email, stock or invoicing exist. It just says it has been paid.
 
 My portfolio has the same shape. `ProfileCardSettingsService` owns the profile card settings, and `ProfileCardCache` holds the rendered card. If the service called the cache directly, every new reaction to a publish (clearing another cache, writing an audit entry) would end up inside `publish()`. With an event, each one is its own listener and `publish()` stays the same.
 

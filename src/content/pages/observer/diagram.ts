@@ -1,8 +1,17 @@
 import type { Diagram, PageDiagrams } from '../../../lib/diagram/types.ts';
 
-// Theory: the textbook Observer, with the Pedido / Email / Estoque / NotaFiscal example.
-const theory = `interface Observador {
-    void atualizar(Pedido pedido);
+// Story: an online shop, where a Pedido (order) is paid and other parts of the shop react. The
+// commented-out pagar() on top is the naive version (step 2); the rest is the Observer.
+const theory = `// Sem o padrão: pagar() chama cada reação.
+// void pagar() {
+//     status = "pago";
+//     email.enviarConfirmacao(this);
+//     estoque.baixarItens(this);
+//     notaFiscal.emitir(this);
+// }
+
+interface Observador {
+    void pedidoPago(Pedido pedido);
 }
 
 class Pedido {
@@ -17,22 +26,154 @@ class Pedido {
     }
 
     private void notificar() {
-        for (Observador o : observadores) o.atualizar(this);
+        for (Observador o : observadores) o.pedidoPago(this);
     }
 }
 
 class Email implements Observador {
-    public void atualizar(Pedido p) { enviarConfirmacao(p); }
+    public void pedidoPago(Pedido p) { enviarConfirmacao(p); }
 }
 
 class Estoque implements Observador {
-    public void atualizar(Pedido p) { baixarItens(p); }
+    public void pedidoPago(Pedido p) { baixarItens(p); }
 }
 
 class NotaFiscal implements Observador {
-    public void atualizar(Pedido p) { emitir(p); }
+    public void pedidoPago(Pedido p) { emitir(p); }
+}
+
+class Fidelidade implements Observador {
+    public void pedidoPago(Pedido p) { somarPontos(p); }
+}
+
+class Loja {
+    void montar(Pedido pedido) {
+        pedido.inscrever(new Email());
+        pedido.inscrever(new Estoque());
+        pedido.inscrever(new NotaFiscal());
+        pedido.inscrever(new Fidelidade());
+    }
 }
 `;
+
+const L = (pt: string, en: string) => ({ pt, en });
+const cls = (id: string, name: string, sublabel: { pt: string; en: string }, y: number) => ({
+	id,
+	label: L(name, name),
+	sublabel,
+	x: 410,
+	y,
+	w: 200,
+	h: 64,
+	kind: 'class' as const,
+});
+const call = (edge: string, pt: string, en = pt, wave = 0) => ({ edge, label: L(pt, en), wave });
+const subscribe = (edge: string, wave: number) => ({ edge, label: L('inscrever', 'inscrever'), reverse: true, wave });
+
+// Pedido on the left; the classes that react to it in a column on the right. The calls fan out
+// from Pedido's right side, so the pills of one wave leave from different points.
+const story: Diagram = {
+	viewBox: [640, 440],
+	nodes: [
+		{
+			id: 'order',
+			label: L('Pedido', 'Pedido'),
+			sublabel: L('status: aberto', 'status: open'),
+			x: 30,
+			y: 158,
+			w: 200,
+			h: 120,
+			kind: 'class',
+		},
+		cls('email', 'Email', L('confirmação', 'confirmation'), 30),
+		cls('stock', 'Estoque', L('baixa os itens', 'takes items out'), 134),
+		cls('invoice', 'NotaFiscal', L('emite a nota', 'issues the invoice'), 238),
+		cls('loyalty', 'Fidelidade', L('quer entrar', 'wants in'), 342),
+	],
+	edges: [
+		{ id: 'callEmail', from: 'order', to: 'email' },
+		{ id: 'callStock', from: 'order', to: 'stock' },
+		{ id: 'callInvoice', from: 'order', to: 'invoice' },
+		{ id: 'callLoyalty', from: 'order', to: 'loyalty' },
+	],
+	steps: [
+		{
+			title: L('O pedido foi pago', 'The order is paid'),
+			text: L(
+				'Numa loja online, o cliente paga e o Pedido muda para pago. Três partes da loja precisam saber disso: o e-mail de confirmação, a baixa no estoque e a nota fiscal.',
+				'In an online shop, the customer pays and the Pedido (order) switches to paid. Three parts of the shop need to know: the confirmation email, the stock and the invoice.',
+			),
+			nodes: { order: 'active', email: 'dim', stock: 'dim', invoice: 'dim' },
+			labels: { order: L('status: pago', 'status: paid') },
+			code: { theory: [19, 20] },
+		},
+		{
+			title: L('O jeito direto', 'The direct way'),
+			text: L(
+				'A primeira ideia é o pagar() chamar cada um, um depois do outro. Funciona, mas agora o Pedido conhece as três classes e o método de cada uma.',
+				'The first idea is for pagar() to call each one in turn. It works, but now Pedido knows all three classes and the method of each one.',
+			),
+			nodes: { order: 'active', email: 'done', stock: 'done', invoice: 'done' },
+			edges: { callEmail: 'flow', callStock: 'flow', callInvoice: 'flow' },
+			labels: { order: L('chama os 3', 'calls all 3') },
+			messages: [
+				call('callEmail', 'enviarConfirmacao()', 'enviarConfirmacao()', 0),
+				call('callStock', 'baixarItens()', 'baixarItens()', 1),
+				call('callInvoice', 'emitir()', 'emitir()', 2),
+			],
+			code: { theory: [2, 3, 4, 5, 6, 7] },
+		},
+		{
+			title: L('Toda reação nova mexe no Pedido', 'Every new reaction edits Pedido'),
+			text: L(
+				'Agora a loja quer dar pontos de fidelidade a cada compra. Alguém vai ter que abrir o Pedido e pôr mais uma chamada em pagar(). Cada reação nova mexe numa classe que já funcionava.',
+				'Now the shop wants to give loyalty points on every purchase. Someone has to open Pedido and add one more call to pagar(). Every new reaction means editing a class that already worked.',
+			),
+			nodes: { order: 'active', loyalty: 'dim' },
+			edges: { callEmail: 'static', callStock: 'static', callInvoice: 'static' },
+			labels: { order: L('depende de 3 classes', 'depends on 3 classes') },
+			code: { theory: [4, 5, 6] },
+		},
+		{
+			title: L('O Pedido só avisa', 'Pedido just announces it'),
+			text: L(
+				'Com o Observer, cada interessado se inscreve no Pedido como um Observador. Quando o pedido é pago, ele percorre a lista e chama pedidoPago() em todos, sem saber quem são.',
+				'With Observer, each interested class subscribes to Pedido as an Observador. When the order is paid, it walks the list and calls pedidoPago() on each one, without knowing who they are.',
+			),
+			nodes: { order: 'active', email: 'done', stock: 'done', invoice: 'done', loyalty: 'dim' },
+			edges: { callEmail: 'flow', callStock: 'flow', callInvoice: 'flow' },
+			labels: { order: L('só conhece Observador', 'only knows Observador') },
+			messages: [
+				subscribe('callEmail', 0),
+				subscribe('callStock', 0),
+				subscribe('callInvoice', 0),
+				call('callEmail', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callStock', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callInvoice', 'pedidoPago()', 'pedidoPago()', 1),
+			],
+			code: { theory: [10, 17, 25, 47, 48, 49] },
+		},
+		{
+			title: L('A fidelidade entra sem mexer no Pedido', 'Loyalty joins without touching Pedido'),
+			text: L(
+				'Fidelidade implementa Observador e se inscreve na montagem da loja. O Pedido não muda uma linha. É como o sino da cozinha de um restaurante: o cozinheiro toca quando o prato fica pronto, e garçom e caixa reagem sem que ele vá atrás de cada um.',
+				'Fidelidade implements Observador and subscribes when the shop is wired up. Pedido does not change a line. It is like the bell in a restaurant kitchen: the cook rings it when a dish is ready, and the waiter and the cashier react without the cook going after each of them.',
+			),
+			nodes: { order: 'active', email: 'done', stock: 'done', invoice: 'done', loyalty: 'done' },
+			edges: { callEmail: 'flow', callStock: 'flow', callInvoice: 'flow', callLoyalty: 'flow' },
+			labels: { loyalty: L('soma pontos', 'adds points') },
+			messages: [
+				subscribe('callLoyalty', 0),
+				call('callEmail', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callStock', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callInvoice', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callLoyalty', 'pedidoPago()', 'pedidoPago()', 1),
+			],
+			code: { theory: [41, 42, 43, 50] },
+		},
+	],
+	code: { theory: { lang: 'java', source: theory } },
+};
 
 // Mine: ProfileCardCache.java lines 32-49 (refresh, onPublished, rerender). Relative line = file line - 31:
 // 1-9 refresh() (@Scheduled on 1), 11-12 onPublished (@TransactionalEventListener on 11), 14-18 rerender().
@@ -90,8 +231,8 @@ const project: Diagram = {
 		{
 			title: { pt: 'O cache serve o card v1', en: 'The cache serves card v1' },
 			text: {
-				pt: 'No meu portfólio, o ProfileCardCache guarda o card de perfil já renderizado em SVG, e todo visitante recebe essa cópia. Ele também é o observador: o Spring o registra como ouvinte do evento Published. Enquanto isso, o @Scheduled refaz o card a cada 15 minutos, com dados novos do GitHub.',
-				en: 'In my portfolio, ProfileCardCache keeps the profile card already rendered as SVG, and every visitor gets that copy. It is also the observer: Spring registers it as a listener for the Published event. Meanwhile, a @Scheduled job rebuilds the card every 15 minutes with fresh GitHub data.',
+				pt: 'Agora o mesmo padrão num sistema de verdade. No meu portfólio, o ProfileCardCache guarda o card de perfil já renderizado em SVG, e todo visitante recebe essa cópia. Ele também é o observador: o Spring o registra como ouvinte do evento Published. Enquanto isso, o @Scheduled refaz o card a cada 15 minutos, com dados novos do GitHub.',
+				en: 'Now the same pattern in a real system. In my portfolio, ProfileCardCache keeps the profile card already rendered as SVG, and every visitor gets that copy. It is also the observer: Spring registers it as a listener for the Published event. Meanwhile, a @Scheduled job rebuilds the card every 15 minutes with fresh GitHub data.',
 			},
 			nodes: { cache: 'active' },
 			edges: { serve: 'flow' },
@@ -160,14 +301,6 @@ const project: Diagram = {
 			lang: 'java',
 		},
 	},
-};
-
-// Transitional story chapter: the old Theory walkthrough (same scene, theory code only).
-const theoryLines = [[1, 2, 3, 9], [11, 12], [13, 16, 17], [2, 17], [22, 26, 30]];
-const story: Diagram = {
-	...project,
-	steps: project.steps.map((s, i) => ({ ...s, code: { theory: theoryLines[i] } })),
-	code: { theory: { lang: 'java', source: theory } },
 };
 
 const page: PageDiagrams = { story, project };
