@@ -12,6 +12,13 @@ const NODE_CLASSES = ['is-active', 'is-done', 'is-dim'];
 const EDGE_CLASSES = ['is-static', 'is-flow'];
 /** Reading pause between steps while playing, after the step's messages arrive. */
 const READ_MS = 2500;
+/** Stage (side by side) from this width; below it the player stacks (same breakpoint as the CSS). */
+const stage = matchMedia('(min-width: 760px)');
+/** The diagram column stays within this share of the player's width... */
+const DIAGRAM_MIN = 0.45;
+const DIAGRAM_MAX = 0.7;
+/** ...and always leaves the code column at least this many rem. */
+const CODE_MIN_REM = 26;
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -221,6 +228,35 @@ function setup(root: HTMLElement) {
 	root.querySelector<HTMLElement>('[data-steps]')!.hidden = true;
 	root.classList.add('is-enhanced');
 	void render(false);
+
+	// Stage: the diagram column is as wide as the diagram needs to fill the column's height (its
+	// aspect ratio), within [DIAGRAM_MIN, DIAGRAM_MAX] of the width; the code gets the rest. The
+	// panel only shows margins when that clamp applies. Stacked, the CSS grid is left alone.
+	const canvas = root.querySelector<HTMLElement>('.canvas')!;
+	const controls = root.querySelector<HTMLElement>('[data-controls]')!;
+	const [vbW, vbH] = diagram.viewBox;
+	const px = (v: string) => parseFloat(v) || 0;
+	const fit = () => {
+		if (!stage.matches) {
+			root.style.gridTemplateColumns = '';
+			return;
+		}
+		const box = getComputedStyle(svg);
+		const padX = px(box.paddingLeft) + px(box.paddingRight) + px(box.borderLeftWidth) + px(box.borderRightWidth);
+		const padY = px(box.paddingTop) + px(box.paddingBottom) + px(box.borderTopWidth) + px(box.borderBottomWidth);
+		const height = root.clientHeight - controls.offsetHeight - px(getComputedStyle(canvas).rowGap) - padY;
+		const total = root.clientWidth;
+		const codeMin = CODE_MIN_REM * px(getComputedStyle(document.documentElement).fontSize);
+		const max = Math.min(DIAGRAM_MAX * total, total - px(getComputedStyle(root).columnGap) - codeMin);
+		const width = Math.max(DIAGRAM_MIN * total, Math.min((height * vbW) / vbH + padX, max));
+		const columns = `${Math.round(width)}px minmax(0, 1fr)`;
+		if (root.style.gridTemplateColumns !== columns) root.style.gridTemplateColumns = columns;
+	};
+	const observer = new ResizeObserver(fit);
+	observer.observe(root);
+	observer.observe(controls); // the controls may wrap when the column narrows
+	stage.addEventListener('change', fit);
+	fit();
 }
 
 for (const root of document.querySelectorAll<HTMLElement>('[data-step-player]')) setup(root);
