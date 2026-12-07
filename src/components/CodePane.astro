@@ -1,0 +1,87 @@
+---
+// One <div data-line="n"> per line (1-based) so the player can light up whole lines.
+// Colors come from both themes as CSS variables (--shiki-light / --shiki-dark); the
+// stylesheet below picks one, following the site's theme switch.
+import { codeToTokens, type BundledLanguage } from 'shiki';
+
+interface Props {
+	code: string;
+	lang: string;
+	id: string;
+	/** Lines highlighted in the initial HTML (the first step). */
+	highlight?: number[];
+}
+
+const { code, lang, id, highlight = [] } = Astro.props;
+const { tokens } = await codeToTokens(code.replace(/\r\n/g, '\n').replace(/\n$/, ''), {
+	lang: lang as BundledLanguage, // an unknown language throws, failing the build
+	themes: { light: 'github-light', dark: 'github-dark' },
+	defaultColor: false,
+});
+
+const style = (s: Record<string, string> | undefined) =>
+	s ? Object.entries(s).map(([k, v]) => `${k}:${v}`).join(';') : undefined;
+---
+
+<pre class="code" id={id} data-lang={lang}><code>{
+	tokens.map((line, i) => (
+		<div data-line={i + 1} class={highlight.includes(i + 1) ? 'hl' : undefined}>{
+			line.map((token) => <span style={style(token.htmlStyle)}>{token.content}</span>)
+		}</div>
+	))
+}</code></pre>
+
+<style>
+	.code {
+		position: relative; /* offsetParent for the lines, so the player can scroll one into view */
+		max-height: 26rem;
+		margin: 0;
+		padding: 0.6rem 0;
+		overflow: auto;
+		background: var(--surface-2);
+		border: 1px solid var(--line);
+		border-radius: 0.6rem;
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		line-height: 1.6;
+		tab-size: 4;
+	}
+
+	.code code {
+		display: block;
+		min-width: max-content;
+	}
+
+	.code div {
+		min-height: 1.6em;
+		padding: 0 1rem;
+		white-space: pre;
+		transition: background 0.25s var(--ease);
+	}
+
+	.code div.hl {
+		background: color-mix(in srgb, var(--brand) 16%, transparent);
+		box-shadow: inset 3px 0 0 var(--brand);
+	}
+
+	/* Dark by default, like the site; light when the page is light (same two triggers as Base.astro). */
+	.code span {
+		color: var(--shiki-dark);
+	}
+
+	:global(:root[data-theme='light']) .code span {
+		color: var(--shiki-light);
+	}
+
+	@media (prefers-color-scheme: light) {
+		:global(:root:not([data-theme])) .code span {
+			color: var(--shiki-light);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.code div {
+			transition: none;
+		}
+	}
+</style>

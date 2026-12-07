@@ -1,0 +1,476 @@
+---
+// Step-by-step diagram player (layout "C": diagram + controls on the left, narration and the
+// Theory / In-my-project code tabs on the right). The HTML is the first step, fully drawn, plus an
+// ordered list of every step, so it reads fine without JavaScript; step-player.ts takes over in the
+// browser and hides that list.
+import { computeStepState } from '../lib/diagram/step-state.ts';
+import type { Diagram, DiagramNode } from '../lib/diagram/types.ts';
+import { t, type Locale } from '../lib/i18n.ts';
+import { fetchSnippet } from '../lib/snippets.ts';
+import CodePane from './CodePane.astro';
+
+interface Props {
+	diagram: Diagram;
+	locale: Locale;
+}
+
+const { diagram, locale } = Astro.props;
+
+// Build-time fetch; any failure throws and fails the build (a broken snippet must never ship).
+const mine = diagram.code.mine ? { ref: diagram.code.mine, ...(await fetchSnippet(diagram.code.mine)) } : undefined;
+
+const first = computeStepState(diagram, 0, locale, 'theory');
+const firstMine = computeStepState(diagram, 0, locale, 'mine');
+
+// Deterministic id prefix (same HTML on every build) for the arrow marker and the code panes.
+const json = JSON.stringify(diagram);
+let hash = 2166136261;
+for (let i = 0; i < json.length; i++) hash = Math.imul(hash ^ json.charCodeAt(i), 16777619);
+const uid = `sp-${(hash >>> 0).toString(36)}`;
+// Inside <script type="application/json">, only "<" can break out of the element.
+const payload = json.replace(/</g, '\\u003c');
+
+// Ids that some step relabels: they need a text element even with no initial label.
+const relabeled = new Set(diagram.steps.flatMap((s) => Object.keys(s.labels ?? {})));
+
+const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
+const center = (n: DiagramNode) => ({ x: n.x + n.w / 2, y: n.y + n.h / 2 });
+/** Where the ray from the node's center towards (tx, ty) leaves its box. */
+function exit(n: DiagramNode, tx: number, ty: number) {
+	const c = center(n);
+	const dx = tx - c.x;
+	const dy = ty - c.y;
+	if (dx === 0 && dy === 0) return c;
+	const k = Math.min(dx === 0 ? Infinity : n.w / 2 / Math.abs(dx), dy === 0 ? Infinity : n.h / 2 / Math.abs(dy));
+	return { x: c.x + dx * k, y: c.y + dy * k };
+}
+const r = (v: number) => Math.round(v * 10) / 10;
+
+const edges = diagram.edges.map((e) => {
+	const a = byId.get(e.from)!;
+	const b = byId.get(e.to)!;
+	const ca = center(a);
+	const cb = center(b);
+	const len = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1;
+	// `curve` bends the arrow sideways by that many units at its middle.
+	const bend = e.curve ?? 0;
+	const q = {
+		x: (ca.x + cb.x) / 2 - ((cb.y - ca.y) / len) * bend,
+		y: (ca.y + cb.y) / 2 + ((cb.x - ca.x) / len) * bend,
+	};
+	const s = exit(a, q.x, q.y);
+	const t2 = exit(b, q.x, q.y);
+	const d = bend
+		? `M${r(s.x)} ${r(s.y)}Q${r(q.x)} ${r(q.y)} ${r(t2.x)} ${r(t2.y)}`
+		: `M${r(s.x)} ${r(s.y)}L${r(t2.x)} ${r(t2.y)}`;
+	// Midpoint of the curve (t = 0.5), where the label sits.
+	const mid = { x: 0.25 * s.x + 0.5 * q.x + 0.25 * t2.x, y: 0.25 * s.y + 0.5 * q.y + 0.25 * t2.y };
+	return { id: e.id, d, mid, hasLabel: Boolean(e.label) || relabeled.has(e.id) };
+});
+
+const nodeClass = (id: string) => (first.nodes[id] === 'idle' ? 'node' : `node is-${first.nodes[id]}`);
+const edgeClass = (id: string) => (first.edges[id] === 'idle' ? 'edge' : `edge is-${first.edges[id]}`);
+const [vw, vh] = diagram.viewBox;
+const total = diagram.steps.length;
+---
+
+<section
+	class="player"
+	data-step-player
+	data-locale={locale}
+	data-step-of={t(locale, 'stepOf')}
+	tabindex="-1"
+>
+	<script type="application/json" data-diagram set:html={payload} />
+
+	<div class="stage">
+		<svg class="diagram" viewBox={`0 0 ${vw} ${vh}`} aria-hidden="true" focusable="false">
+			<defs>
+				<marker id={`${uid}-arrow`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+					<path d="M0 0L10 5L0 10z" class="arrow-head"></path>
+				</marker>
+			</defs>
+			{
+				edges.map((e) => (
+					<g class={edgeClass(e.id)} data-edge={e.id}>
+						<path d={e.d} marker-end={`url(#${uid}-arrow)`} />
+						{e.hasLabel && (
+							<text class="edge-label" x={r(e.mid.x)} y={r(e.mid.y - 6)} text-anchor="middle" data-label={e.id}>
+								{first.labels[e.id] ?? ''}
+							</text>
+						)}
+					</g>
+				))
+			}
+			{
+				diagram.nodes.map((n) => {
+					const c = center(n);
+					const sub = Boolean(n.sublabel) || relabeled.has(n.id);
+					return (
+						<g class={nodeClass(n.id)} data-node={n.id} data-kind={n.kind}>
+							<rect x={n.x} y={n.y} width={n.w} height={n.h} rx="10" />
+							<text class="node-label" x={r(c.x)} y={r(sub ? c.y - 4 : c.y + 5)} text-anchor="middle">
+								{n.label[locale]}
+							</text>
+							{sub && (
+								<text class="node-sublabel" x={r(c.x)} y={r(c.y + 14)} text-anchor="middle" data-label={n.id}>
+									{first.labels[n.id] ?? ''}
+								</text>
+							)}
+						</g>
+					);
+				})
+			}
+		</svg>
+
+		<div class="controls" data-controls hidden>
+			<button type="button" class="btn" data-prev disabled>← {t(locale, 'prev')}</button>
+			<button type="button" class="btn btn-next" data-next disabled={!first.canNext}>{t(locale, 'next')} →</button>
+			<span class="dots" aria-hidden="true">
+				{diagram.steps.map((_, i) => <span class={i === 0 ? 'on' : undefined} data-dot />)}
+			</span>
+			<span class="count" data-count>
+				{t(locale, 'stepOf').replace('{n}', '1').replace('{total}', String(total))}
+			</span>
+		</div>
+	</div>
+
+	<div class="side">
+		<div class="narration" data-narration aria-live="polite" hidden>
+			<strong data-title>{first.title}</strong>
+			<p data-text>{first.text}</p>
+		</div>
+
+		{
+			mine && (
+				<div class="tabs" role="group" data-tabs hidden>
+					<button type="button" class="tab" data-tab="theory" aria-pressed="true" aria-controls={`${uid}-theory`}>
+						{t(locale, 'tabTheory')}
+					</button>
+					<button type="button" class="tab" data-tab="mine" aria-pressed="false" aria-controls={`${uid}-mine`}>
+						{t(locale, 'tabMine')}
+					</button>
+				</div>
+			)
+		}
+
+		<div class="pane" data-pane="theory">
+			{mine && <p class="pane-caption">{t(locale, 'tabTheory')}</p>}
+			<CodePane code={diagram.code.theory.source} lang={diagram.code.theory.lang} id={`${uid}-theory`} highlight={first.lines} />
+		</div>
+
+		{
+			mine && (
+				<div class="pane" data-pane="mine">
+					<p class="pane-caption">{t(locale, 'tabMine')}</p>
+					<CodePane code={mine.code} lang={mine.ref.lang} id={`${uid}-mine`} highlight={firstMine.lines} />
+					<p class="source">
+						<a href={mine.url}>{t(locale, 'viewOnGitHub')} ↗</a>
+						<code>{mine.ref.repo}/{mine.ref.path}#L{mine.ref.lines[0]}-L{mine.ref.lines[1]}</code>
+					</p>
+				</div>
+			)
+		}
+	</div>
+
+	<ol class="steps" data-steps>
+		{
+			diagram.steps.map((s) => (
+				<li>
+					<strong>{s.title[locale]}</strong>
+					<p>{s.text[locale]}</p>
+				</li>
+			))
+		}
+	</ol>
+</section>
+
+<script>
+	import './step-player.ts';
+</script>
+
+<style>
+	.player {
+		--sp-done: #16a34a;
+		display: grid;
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		gap: 1.25rem;
+		align-items: start;
+		margin-block: 1.5rem;
+	}
+
+	.player:focus {
+		outline: none;
+	}
+
+	.player [hidden] {
+		display: none !important;
+	}
+
+	/* Stacked: diagram, controls, narration, code. */
+	@media (max-width: 759.98px) {
+		.player {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+
+	.stage,
+	.side {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		min-width: 0;
+	}
+
+	.diagram {
+		display: block;
+		width: 100%;
+		height: auto;
+		padding: 0.75rem;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		font-family: var(--font-sans);
+	}
+
+	/* Nodes */
+	.node rect {
+		fill: var(--surface-2);
+		stroke: var(--line);
+		stroke-width: 1.5;
+		transition: fill 0.35s var(--ease), stroke 0.35s var(--ease), opacity 0.35s var(--ease);
+	}
+
+	.node text {
+		transition: opacity 0.35s var(--ease);
+	}
+
+	.node-label {
+		fill: var(--fg);
+		font-size: 14px;
+		font-weight: 600;
+	}
+
+	.node-sublabel {
+		fill: var(--fg-muted);
+		font-size: 12px;
+	}
+
+	.node.is-active rect {
+		fill: color-mix(in srgb, var(--brand) 18%, var(--surface));
+		stroke: var(--brand);
+		stroke-width: 2.5;
+	}
+
+	.node.is-done rect {
+		fill: color-mix(in srgb, var(--sp-done) 18%, var(--surface));
+		stroke: var(--sp-done);
+		stroke-width: 2.5;
+	}
+
+	.node.is-dim rect,
+	.node.is-dim text {
+		opacity: 0.4;
+	}
+
+	/* Edges: idle = faint, static = drawn, flow = dashes running towards the target. */
+	.edge path {
+		fill: none;
+		stroke: var(--fg-muted);
+		stroke-width: 1.5;
+		opacity: 0.3;
+		transition: stroke 0.35s var(--ease), opacity 0.35s var(--ease);
+	}
+
+	.arrow-head {
+		fill: context-stroke;
+	}
+
+	.edge-label {
+		fill: var(--fg-muted);
+		font-size: 11px;
+		opacity: 0.6;
+		/* A halo in the diagram's background keeps the text readable over the line. */
+		paint-order: stroke;
+		stroke: var(--surface);
+		stroke-width: 4px;
+		stroke-linejoin: round;
+		transition: opacity 0.35s var(--ease);
+	}
+
+	.edge.is-static path {
+		opacity: 1;
+	}
+
+	.edge.is-flow path {
+		stroke: var(--brand);
+		stroke-width: 2.5;
+		stroke-dasharray: 8 6;
+		opacity: 1;
+		animation: step-player-flow 0.6s linear infinite;
+	}
+
+	.edge.is-static .edge-label,
+	.edge.is-flow .edge-label {
+		opacity: 1;
+	}
+
+	@keyframes step-player-flow {
+		to {
+			stroke-dashoffset: -14;
+		}
+	}
+
+	/* The states still change; only the motion goes. */
+	@media (prefers-reduced-motion: reduce) {
+		.edge.is-flow path {
+			animation: none;
+		}
+
+		.node rect,
+		.node text,
+		.edge path,
+		.edge-label {
+			transition: none;
+		}
+	}
+
+	/* Controls */
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+	}
+
+	.btn {
+		padding: 0.4rem 0.9rem;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		color: var(--fg);
+		font: inherit;
+		font-size: 0.875rem;
+		cursor: pointer;
+	}
+
+	.btn-next {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+
+	.btn:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+
+	.dots {
+		display: flex;
+		gap: 0.35rem;
+	}
+
+	.dots span {
+		width: 0.5rem;
+		height: 0.5rem;
+		background: var(--line);
+		border-radius: 50%;
+		transition: background 0.25s var(--ease);
+	}
+
+	.dots span.on {
+		background: var(--brand);
+	}
+
+	.count {
+		margin-left: auto;
+		color: var(--fg-muted);
+		font-size: 0.8rem;
+	}
+
+	/* Narration and code */
+	.narration {
+		min-height: 5.5rem;
+		padding: 0.75rem 1rem;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-left: 3px solid var(--brand);
+		border-radius: 0.5rem;
+	}
+
+	.narration p {
+		margin: 0.25rem 0 0;
+		color: var(--fg-muted);
+		font-size: 0.95rem;
+	}
+
+	.tabs {
+		display: flex;
+		gap: 0.25rem;
+	}
+
+	.tab {
+		padding: 0.3rem 0.85rem;
+		background: var(--surface);
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		color: var(--fg-muted);
+		font: inherit;
+		font-size: 0.8rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+
+	.tab[aria-pressed='true'] {
+		background: var(--accent);
+		border-color: var(--accent);
+		color: var(--on-accent);
+	}
+
+	.pane-caption {
+		margin: 0 0 0.35rem;
+		color: var(--fg-muted);
+		font-size: 0.8rem;
+		font-weight: 600;
+	}
+
+	/* With JavaScript the tabs name the panes. */
+	.player.is-enhanced .pane-caption {
+		display: none;
+	}
+
+	.source {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 0.75rem;
+		margin: 0.5rem 0 0;
+		font-size: 0.8rem;
+	}
+
+	.source a {
+		color: var(--brand);
+		font-weight: 600;
+	}
+
+	.source code {
+		color: var(--fg-muted);
+		font-family: var(--font-mono);
+		overflow-wrap: anywhere;
+	}
+
+	/* Without JavaScript: every step, in order. */
+	.steps {
+		grid-column: 1 / -1;
+		margin: 0;
+		padding-left: 1.25rem;
+	}
+
+	.steps li + li {
+		margin-top: 0.75rem;
+	}
+
+	.steps p {
+		margin: 0.15rem 0 0;
+		color: var(--fg-muted);
+	}
+</style>
