@@ -97,7 +97,7 @@ const story: Diagram = {
 		{
 			title: L('Uma cota por aluno', 'A quota per student'),
 			text: L(
-				'A primeira ideia é contar quanto cada aluno já imprimiu e recusar a partir do quinto arquivo. A Ana para no limite e o Bruno finalmente passa.',
+				'A primeira ideia é contar quanto cada aluno já imprimiu e recusar tudo depois do quinto arquivo. A Ana para no limite e o Bruno finalmente passa.',
 				'The first idea is to count what each student has printed and refuse anything past the fifth file. Ana stops at the limit and Bruno finally gets through.',
 			),
 			nodes: { ana: 'active', printer: 'active', bruno: 'done' },
@@ -140,7 +140,7 @@ const story: Diagram = {
 				msg('ask', 'false', 'false', 2, true),
 				msg('anaPrint', 'CotaEsgotada', 'CotaEsgotada', 3, true),
 			],
-			code: { theory: [21, 27, 28, 29, 40, 41] },
+			code: { theory: [21, 27, 28, 40, 41] },
 		},
 		{
 			title: L('Às 11h a contagem zera', 'At 11am the count resets'),
