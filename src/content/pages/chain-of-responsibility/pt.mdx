@@ -1,0 +1,48 @@
+---
+title: Chain of Responsibility
+summary: O pedido passa por uma fila de elos; cada um faz a sua parte e decide se entrega ao próximo ou para ali.
+kind: pattern
+tags: [comportamental, spring security, filtros]
+order: 30
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## Quando usar
+
+Quando um pedido precisa passar por várias verificações ou preparos independentes, e a lista e a ordem deles mudam mais do que cada um. Na história do show, o `PortaoB` só monta a ordem dos postos; cada `Posto` conhece a própria regra e o próximo da fila, e nada mais.
+
+No meu sistema de monitorias, a corrente é a do Spring Security. O `SecurityConfig` coloca o `JwtAuthenticationFilter` antes do `UsernamePasswordAuthenticationFilter` (`SecurityConfig.java:38`), e a regra de acesso fica num elo mais adiante: só `POST /auth/login` é público, o resto exige autenticação (`SecurityConfig.java:35-36`). Cada filtro faz uma coisa, e nenhum precisa saber quais outros existem.
+
+Eu não usaria quando há um passo só, ou quando os passos dependem tanto uns dos outros que um não faz sentido sem o resultado do anterior. Aí a corrente esconde, em várias classes, uma sequência que caberia num método.
+
+## Passar adiante ou cortar
+
+Os dois filtros do capítulo do projeto mostram as duas escolhas que um elo pode fazer.
+
+O `JwtAuthenticationFilter` sempre passa adiante. Se o token é inválido, o `TokenService` lança `InvalidTokenException`, o filtro a trata como "ninguém autenticado" (`JwtAuthenticationFilter.java:45-46`) e chama `doFilter` do mesmo jeito. Quem responde 401 é o entry point do `SecurityConfig`, que escreve `Authentication required` (`SecurityConfig.java:42-48`). Assim, o filtro JWT só cuida de "quem é você", e a decisão "você pode entrar" fica num lugar só. Os testes de `SessionControllerSecurityTest` cobrem cabeçalho ausente, cabeçalho que não é Bearer, token vencido, token adulterado, usuário apagado e usuário inativo: todos dão 401, e o `SessionService` nunca é chamado.
+
+O `AssistantRequestFilter`, do portfólio, corta. Corpo acima de 16 KB dá 413, tipo de conteúdo que não é JSON dá 415, e cliente acima do limite dá 429 (`AssistantRequestFilter.java:44-57`). Em todos os casos o método termina com `return`, e o `chain.doFilter` da linha 69 não roda. É um filtro de proteção: o 415, o 429 e o 413 pelo `Content-Length` saem antes de o corpo ser lido, e o 429 tem a sua própria página, a do rate limiter. O `ContactSubmissionFilter` segue o mesmo desenho (415, 413 e 429), mas só existe quando a propriedade `portfolio.contact.submission.enabled` está ligada (`ContactSubmissionFilter.java:27`).
+
+## Prós e contras
+
+**Prós**
+
+- Cada elo tem uma responsabilidade e pode ser testado sozinho. O `AssistantRequestFilterTests` chama o filtro com uma corrente falsa que falha se for alcançada ("must not reach controller").
+- Acrescentar uma verificação é acrescentar um elo, sem abrir os outros. A meia-entrada da história não mexe na `Revista`.
+- A ordem fica num lugar só: no `PortaoB` da história, no `addFilterBefore` do `SecurityConfig`.
+
+**Contras**
+
+- A ordem importa e nem sempre está à vista. Um filtro de autenticação colocado depois da autorização deixaria tudo dar 401, e o código de cada filtro continuaria parecendo certo.
+- Um elo que esquece de chamar o próximo derruba a corrente sem erro nenhum: a resposta sai vazia e ninguém reclama.
+- Depurar exige seguir o pedido por várias classes. No Spring Security, isso inclui filtros que eu não escrevi.
+
+## O filtro não é um @Component
+
+O `JwtAuthenticationFilter` não tem `@Component`: o `SecurityConfig` cria a instância com `new` dentro do `addFilterBefore` (`SecurityConfig.java:38`). Isso tem motivo. O Spring Boot registra automaticamente todo bean do tipo `Filter` na corrente de servlets do container. Se o filtro JWT fosse um bean, ele entraria também nessa outra corrente, fora do lugar que o `addFilterBefore` escolheu. Criado com `new`, ele mora num lugar só, e é fácil dizer em que ponto da ordem ele roda.
+
+O `AssistantRequestFilter` faz o contrário, de propósito: é registrado como bean para ficar na corrente de servlets, fora da corrente de segurança, e só atua no `POST` exato do assistente (`AssistantWebConfiguration.java:12`, `AssistantRequestFilter.java:32-38`).

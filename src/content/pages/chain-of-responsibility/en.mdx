@@ -1,0 +1,48 @@
+---
+title: Chain of Responsibility
+summary: A request moves through a line of links; each one does its part and decides whether to hand it to the next or stop it there.
+kind: pattern
+tags: [behavioral, spring security, filters]
+order: 30
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+Reach for it when a request has to go through several independent checks or preparations, and their list and order change more often than any single one of them. In the show story, `PortaoB` (gate B) only sets the order of the posts; each `Posto` (post) knows its own rule and the next one in line, and nothing else.
+
+In my tutoring management system, the chain is Spring Security's. `SecurityConfig` puts `JwtAuthenticationFilter` before `UsernamePasswordAuthenticationFilter` (`SecurityConfig.java:38`), and the access rule lives in a link further down: only `POST /auth/login` is public, everything else requires authentication (`SecurityConfig.java:35-36`). Each filter does one thing, and none of them needs to know which others exist.
+
+I wouldn't use it when there's a single step, or when the steps depend on each other so much that one makes no sense without the previous one's result. Then the chain spreads across several classes a sequence that would fit in one method.
+
+## Pass it on or cut it short
+
+The two filters in the project chapter show the two choices a link can make.
+
+`JwtAuthenticationFilter` always passes the request on. If the token is invalid, `TokenService` throws `InvalidTokenException`, the filter treats it as "nobody authenticated" (`JwtAuthenticationFilter.java:45-46`) and calls `doFilter` anyway. The 401 comes from `SecurityConfig`'s entry point, which writes `Authentication required` (`SecurityConfig.java:42-48`). That way the JWT filter only handles "who are you", and the "may you come in" decision lives in one place. The tests in `SessionControllerSecurityTest` cover a missing header, a non-Bearer header, an expired token, a tampered token, a deleted user and an inactive user: all of them get 401, and `SessionService` is never called.
+
+The portfolio's `AssistantRequestFilter` cuts. A body over 16 KB gets 413, a content type that isn't JSON gets 415, and a client over the limit gets 429 (`AssistantRequestFilter.java:44-57`). In every case the method ends with `return`, and the `chain.doFilter` on line 69 never runs. It's a protective filter: the 415, the 429 and the 413 based on `Content-Length` go out before the body is read, and the 429 has a page of its own, the rate limiter one. `ContactSubmissionFilter` follows the same design (415, 413 and 429), but it only exists when the `portfolio.contact.submission.enabled` property is on (`ContactSubmissionFilter.java:27`).
+
+## Pros and cons
+
+**Pros**
+
+- Each link has one responsibility and can be tested on its own. `AssistantRequestFilterTests` calls the filter with a fake chain that fails if it's ever reached ("must not reach controller").
+- Adding a check means adding a link, without opening the others. The half-price rule in the story doesn't touch `Revista`.
+- The order lives in one place: `PortaoB` in the story, `addFilterBefore` in `SecurityConfig`.
+
+**Cons**
+
+- Order matters, and it isn't always in plain sight. An authentication filter placed after authorization would turn everything into 401, and each filter's code would still look right.
+- A link that forgets to call the next one breaks the chain without any error: the response comes back empty and nobody complains.
+- Debugging means following the request through several classes. In Spring Security, that includes filters I didn't write.
+
+## The filter is not a @Component
+
+`JwtAuthenticationFilter` has no `@Component`: `SecurityConfig` creates the instance with `new` inside `addFilterBefore` (`SecurityConfig.java:38`). There's a reason for that. Spring Boot automatically registers every `Filter` bean in the container's servlet chain. If the JWT filter were a bean, it would also end up in that other chain, away from the spot `addFilterBefore` picked. Created with `new`, it lives in one place only, and it's easy to tell where in the order it runs.
+
+`AssistantRequestFilter` does the opposite, on purpose: it's registered as a bean so that it sits in the servlet chain, outside the security chain, and it only acts on the assistant's exact `POST` (`AssistantWebConfiguration.java:12`, `AssistantRequestFilter.java:32-38`).
