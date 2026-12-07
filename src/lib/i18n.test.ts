@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { en, localePath, locales, t, type Locale } from './i18n.ts';
+import { documentTitle, en, localePath, locales, t, type Locale } from './i18n.ts';
 
 test('localePath builds locale-prefixed paths with a trailing slash', () => {
 	assert.equal(localePath('pt', 'observer'), '/pt/observer/');
@@ -36,4 +36,11 @@ test('chapter names for the step player (spec 4)', () => {
 	assert.equal(t('pt', 'chapterMine'), 'No meu projeto');
 	assert.equal(t('en', 'chapterMine'), 'In my project');
 	assert.ok(!('tabTheory' in en) && !('tabMine' in en), 'the old tab keys are gone');
+});
+
+test('documentTitle: the page title and the site name; the index gets a localized title', () => {
+	assert.equal(documentTitle('en', 'Observer'), 'Observer · patterns');
+	assert.equal(documentTitle('pt', 'Observer'), 'Observer · patterns');
+	assert.equal(documentTitle('en'), 'Design patterns and system design · patterns');
+	assert.equal(documentTitle('pt'), 'Padrões de projeto e design de sistemas · patterns');
 });

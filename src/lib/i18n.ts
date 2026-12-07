@@ -19,6 +19,7 @@ export const en = {
 	designPatterns: 'Design patterns',
 	systemDesign: 'System design',
 	siteDescription: 'Design patterns explained with step-by-step animated diagrams.',
+	indexTitle: 'Design patterns and system design',
 	skipToContent: 'Skip to content',
 	language: 'Language',
 	theme: 'Switch theme',
@@ -41,6 +42,7 @@ const pt: Record<UiKey, string> = {
 	designPatterns: 'Padrões de projeto',
 	systemDesign: 'Design de sistemas',
 	siteDescription: 'Padrões de projeto explicados com diagramas animados, passo a passo.',
+	indexTitle: 'Padrões de projeto e design de sistemas',
 	skipToContent: 'Pular para o conteúdo',
 	language: 'Idioma',
 	theme: 'Trocar tema',
@@ -60,4 +62,9 @@ export function isLocale(value: unknown): value is Locale {
 /** `/en/`, or `/pt/observer/` when a slug is given. */
 export function localePath(locale: Locale, slug?: string): string {
 	return slug ? `/${locale}/${slug}/` : `/${locale}/`;
+}
+
+/** The <title>: "Observer · patterns" on a page, the localized site title on the index. */
+export function documentTitle(locale: Locale, pageTitle?: string): string {
+	return `${pageTitle ?? t(locale, 'indexTitle')} · patterns`;
 }
