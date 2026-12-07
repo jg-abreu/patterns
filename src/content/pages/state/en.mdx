@@ -20,7 +20,7 @@ This page compares two things. The story shows what it would look like with the 
 An enrollment (`Enrollment`) has a `status` field of the `EnrollmentStatus` enum, with four values: `CONFIRMED`, `WAITLISTED`, `CANCELLED` and `REJECTED` (`EnrollmentStatus.java:4-7`). The transitions live in `SessionService`:
 
 - `enroll` creates the enrollment as `CONFIRMED` if there is a spot, or as `WAITLISTED` with a queue position if the session takes a waitlist (`SessionService.java:110` and `119`).
-- `cancelEnrollment` only accepts `CONFIRMED` and `WAITLISTED` and moves them to `CANCELLED` (`SessionService.java:137-143`). Any other status throws `InvalidEnrollmentStatusException`, the only place in the code that throws it, and `GlobalExceptionHandler` turns it into a 409 (`GlobalExceptionHandler.java:56-58`).
+- `cancelEnrollment` only accepts `CONFIRMED` and `WAITLISTED` and moves them to `CANCELLED` (`SessionService.java:137-144`). Any other status throws `InvalidEnrollmentStatusException`, the only place in the code that throws it, and `GlobalExceptionHandler` turns it into a 409 (`GlobalExceptionHandler.java:56-58`).
 - In the same method, if the one cancelling was `CONFIRMED`, the first in line goes from `WAITLISTED` to `CONFIRMED` (`SessionService.java:148-150`).
 - When a whole session is cancelled, `cancelActiveEnrollments` moves every active enrollment to `CANCELLED` at once (`SessionService.java:211-214`).
 
@@ -28,7 +28,7 @@ An enrollment (`Enrollment`) has a `status` field of the `EnrollmentStatus` enum
 
 ## Are the ifs wrong?
 
-No. Today there are three states in use, one action the student triggers (`cancelEnrollment`) and a rule about where you can come from that fits on one line. Reading the method shows every transition at once, and `SessionServiceTest` covers the invalid case: cancelling an enrollment that is already `CANCELLED` throws and saves nothing. Spreading that across four classes would make the whole flow harder to see without preventing a single bug.
+No. Today there are three states in use, one action the student triggers (`cancelEnrollment`) and a rule about where you can come from that fits on one line. Reading the method shows every transition at once, and `SessionServiceTest` covers the invalid case: cancelling an enrollment that is already `CANCELLED` throws and saves nothing. Spreading that into one class per state would make the whole flow harder to see without preventing a single bug.
 
 State would pay off if each status gained behavior of its own. If an enrollment grew `reject`, `markAttendance` and `rejoinWaitlist`, each method would carry its own `if` on the status, and the rules for `CANCELLED` would be scattered across all of them. That is what happened to `promover()` in the story. At that point a class per state gathers in one place everything that state allows.
 

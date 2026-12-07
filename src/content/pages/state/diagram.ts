@@ -189,8 +189,8 @@ const project: Diagram = {
 		{
 			title: L('A matrícula da Bia está confirmada', "Bia's enrollment is confirmed"),
 			text: L(
-				'Agora no meu sistema de monitorias. Quando a Bia se inscreveu, ainda havia vaga e enroll() gravou CONFIRMED; o Caio chegou com a sessão cheia e ficou WAITLISTED, na posição 1. O status é um enum na entidade Enrollment. A Bia pede PATCH /enrollments/{id}/cancel.',
-				'Now in my tutoring management system. When Bia signed up there was still a spot, so enroll() stored CONFIRMED; Caio arrived with the session full and became WAITLISTED, at position 1. The status is an enum on the Enrollment entity. Bia sends PATCH /enrollments/{id}/cancel.',
+				'Agora no meu sistema de monitorias. Quando a Bia se inscreveu, ainda havia vaga e enroll() gravou CONFIRMED; o Caio chegou com a sessão cheia e ficou WAITLISTED, na posição 1. O status é um enum na entidade Enrollment. A Bia pede PATCH /enrollments/{id}/cancel, e o trecho começa em cancelEnrollment.',
+				'Now in my tutoring management system. When Bia signed up there was still a spot, so enroll() stored CONFIRMED; Caio arrived with the session full and became WAITLISTED, at position 1. The status is an enum on the Enrollment entity. Bia sends PATCH /enrollments/{id}/cancel, and the snippet starts at cancelEnrollment.',
 			),
 			nodes: { student: 'active', service: 'active', confirmed: 'active', waitlisted: 'done' },
 			edges: { request: 'flow', promote: 'static' },
@@ -201,8 +201,8 @@ const project: Diagram = {
 		{
 			title: L('Um if diz de onde dá para cancelar', 'An if says where you can cancel from'),
 			text: L(
-				'Depois de conferir que a matrícula é dela, o service olha o status. Só CONFIRMED e WAITLISTED podem ir para CANCELLED; qualquer outro valor lança InvalidEnrollmentStatusException. Essas duas setas são todas as transições que esse método permite.',
-				'After checking the enrollment is hers, the service looks at the status. Only CONFIRMED and WAITLISTED may go to CANCELLED; any other value throws InvalidEnrollmentStatusException. Those two arrows are every transition this method allows.',
+				'Depois de conferir que a matrícula é dela, o service olha o status. Só CONFIRMED e WAITLISTED podem ir para CANCELLED; qualquer outro valor lança InvalidEnrollmentStatusException. As duas setas para CANCELLED são as únicas transições que esse if permite; a promoção vem logo depois.',
+				'After checking the enrollment is hers, the service looks at the status. Only CONFIRMED and WAITLISTED may go to CANCELLED; any other value throws InvalidEnrollmentStatusException. The two arrows into CANCELLED are the only transitions this guard allows; the promotion comes next.',
 			),
 			nodes: { student: 'done', service: 'active', confirmed: 'active', waitlisted: 'done', cancelled: 'done' },
 			edges: { request: 'static', promote: 'static', cancelConfirmed: 'static', cancelWaiting: 'static' },
