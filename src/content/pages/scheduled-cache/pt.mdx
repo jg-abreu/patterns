@@ -20,7 +20,7 @@ Eu não usaria quando o dado precisa estar certo na hora, como um saldo ou um es
 ## Como está no código
 
 - O agendamento está na própria anotação: `@Scheduled(initialDelay = 0, fixedDelay = 900000)` (`ProfileCardCache.java:32`). Não é uma propriedade, e é `fixedDelay`: a próxima rodada começa 15 minutos depois que a anterior termina, não a cada quarto de hora do relógio. O `@EnableScheduling` está em `ProfileCardConfiguration.java:10`.
-- Tudo isso só existe com `portfolio.profile-card.enabled=true` (`ProfileCardConfiguration.java:9-11`, `ProfileCardController.java:11`). No compose de produção o padrão é `false` (`compose.production.yaml:59`).
+- Tudo isso só existe com `portfolio.profile-card.enabled=true` (`ProfileCardConfiguration.java:9-11`, `ProfileCardController.java:11`). No compose de produção o padrão é `false` (`api/compose.production.yaml:59`).
 - A busca é `GitHubProfileSource.fetch()`: um `POST` de uma consulta fixa em `https://api.github.com/graphql` (`GitHubProfileSource.java:21-30` e `49`), com timeout de 8 s, resposta de no máximo 64 KiB e validação de login, total e repositório (`:50`, `:55-63`).
 - O resultado vira um `Snapshot(data, fetchedAt)` (`ProfileCardCache.java:35`, `63`), e `rerender()` desenha o card e o guarda num `AtomicReference` (`:45-49`, `:16`). O construtor já chama `rerender()` (`:29`), então antes da primeira busca existe um card com "Unavailable" no lugar dos números (`ProfileCardRenderer.java:118-120`).
 - O ETag é o SHA-256 do SVG em hexadecimal, entre aspas (`ProfileCardRenderer.java:146` e `278-282`).
@@ -52,4 +52,4 @@ Se o GitHub nunca respondeu desde que a aplicação subiu, o card mostra "Unavai
 
 - O dado pode ter até 15 minutos de atraso, mais os 5 minutos do `max-age` no navegador.
 - Uma falha é silenciosa: sem log, só dá para perceber pelo horário velho no rodapé.
-- O cache fica na memória de cada processo. O compose de produção sobe duas instâncias, `api` e `api-b` (`compose.production.yaml:29` e `95`), e cada uma busca no GitHub sozinha, com o próprio horário e, portanto, o próprio ETag. O nginx manda cada visitante sempre para a mesma instância (`portfolio.conf:15-18`), mas se ela falhar e o pedido for para a outra, o `If-None-Match` não bate e volta um 200. Reiniciar a instância perde o snapshot.
+- O cache fica na memória de cada processo. O compose de produção sobe duas instâncias, `api` e `api-b` (`api/compose.production.yaml:29` e `95`), e cada uma busca no GitHub sozinha, com o próprio horário e, portanto, o próprio ETag. O nginx manda cada visitante sempre para a mesma instância (`deploy/nginx/portfolio.conf:15-18`), mas se ela falhar e o pedido for para a outra, o `If-None-Match` não bate e volta um 200. Reiniciar a instância perde o snapshot.

@@ -20,7 +20,7 @@ I wouldn't use it when the data has to be right at that moment, like a balance o
 ## How the code does it
 
 - The schedule lives in the annotation itself: `@Scheduled(initialDelay = 0, fixedDelay = 900000)` (`ProfileCardCache.java:32`). It isn't a property, and it's `fixedDelay`: the next round starts 15 minutes after the previous one finishes, not on every quarter hour of the clock. `@EnableScheduling` is in `ProfileCardConfiguration.java:10`.
-- All of this only exists with `portfolio.profile-card.enabled=true` (`ProfileCardConfiguration.java:9-11`, `ProfileCardController.java:11`). The production compose file defaults it to `false` (`compose.production.yaml:59`).
+- All of this only exists with `portfolio.profile-card.enabled=true` (`ProfileCardConfiguration.java:9-11`, `ProfileCardController.java:11`). The production compose file defaults it to `false` (`api/compose.production.yaml:59`).
 - The fetch is `GitHubProfileSource.fetch()`: a `POST` of a fixed query to `https://api.github.com/graphql` (`GitHubProfileSource.java:21-30` and `49`), with an 8-second timeout, a 64 KiB cap on the answer and checks on the login, the total and the repository (`:50`, `:55-63`).
 - The result becomes a `Snapshot(data, fetchedAt)` (`ProfileCardCache.java:35`, `63`), and `rerender()` draws the card and stores it in an `AtomicReference` (`:45-49`, `:16`). The constructor already calls `rerender()` (`:29`), so before the first fetch there's a card with "Unavailable" in place of the numbers (`ProfileCardRenderer.java:118-120`).
 - The ETag is the SHA-256 of the SVG in hex, in quotes (`ProfileCardRenderer.java:146` and `278-282`).
@@ -52,4 +52,4 @@ If GitHub hasn't answered once since the application started, the card shows "Un
 
 - The data can be up to 15 minutes old, plus the 5 minutes of `max-age` in the browser.
 - A failure is silent: with no log, the only sign is an old time in the footer.
-- The cache lives in each process's memory. The production compose file starts two instances, `api` and `api-b` (`compose.production.yaml:29` and `95`), and each one fetches from GitHub on its own, with its own time and so its own ETag. nginx always sends a visitor to the same instance (`portfolio.conf:15-18`), but if that one fails and the request goes to the other, `If-None-Match` doesn't match and a 200 comes back. Restarting an instance loses its snapshot.
+- The cache lives in each process's memory. The production compose file starts two instances, `api` and `api-b` (`api/compose.production.yaml:29` and `95`), and each one fetches from GitHub on its own, with its own time and so its own ETag. nginx always sends a visitor to the same instance (`deploy/nginx/portfolio.conf:15-18`), but if that one fails and the request goes to the other, `If-None-Match` doesn't match and a 200 comes back. Restarting an instance loses its snapshot.

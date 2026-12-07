@@ -188,8 +188,8 @@ const project: Diagram = {
 		{
 			title: L('A resposta vira snapshot e card', 'The answer becomes a snapshot and a card'),
 			text: L(
-				'O GitHub devolve o total de contribuições do último ano e o repositório público com push mais recente. O cache guarda isso num Snapshot com o horário da busca e chama rerender(), que desenha o SVG e calcula o ETag: o SHA-256 do próprio SVG.',
-				'GitHub returns the contribution total for the last year and the public repository with the most recent push. The cache keeps that in a Snapshot with the time of the fetch and calls rerender(), which draws the SVG and computes the ETag: the SHA-256 of the SVG itself.',
+				'O GitHub devolve o total de contribuições do último ano e o repositório público com push mais recente. O cache guarda isso num Snapshot com o horário da busca e chama rerender(), que desenha o SVG e calcula o ETag: o SHA-256 do próprio SVG. No desenho, o ETag aparece encurtado e o horário é ilustrativo: o ETag real é um hash de 64 caracteres.',
+				'GitHub returns the contribution total for the last year and the public repository with the most recent push. The cache keeps that in a Snapshot with the time of the fetch and calls rerender(), which draws the SVG and computes the ETag: the SHA-256 of the SVG itself. The drawing shortens the ETag and the time is made up: the real ETag is a 64-character hash.',
 			),
 			nodes: { cache: 'active', github: 'done' },
 			edges: { fetch: 'flow' },
@@ -216,8 +216,8 @@ const project: Diagram = {
 		{
 			title: L('Mesmo ETag: 304', 'Same ETag: 304'),
 			text: L(
-				'Passados os 5 minutos do max-age, o navegador pergunta de novo com If-None-Match: "9f2c". O controller passa o ETag atual para request.checkNotModified() do Spring; como é igual, responde 304 com os mesmos cabeçalhos e sem corpo.',
-				'Once the 5-minute max-age is up, the browser asks again with If-None-Match: "9f2c". The controller hands the current ETag to Spring\'s request.checkNotModified(); since they match, it answers 304 with the same headers and no body.',
+				'Passados os 5 minutos do max-age, o navegador pergunta de novo com If-None-Match: "9f2c". O controller passa o ETag atual para request.checkNotModified() do Spring (ProfileCardController.java:25); como é igual, responde 304 com os mesmos cabeçalhos e sem corpo.',
+				'Once the 5-minute max-age is up, the browser asks again with If-None-Match: "9f2c". The controller hands the current ETag to Spring\'s request.checkNotModified() (ProfileCardController.java:25); since they match, it answers 304 with the same headers and no body.',
 			),
 			nodes: { cache: 'done', github: 'done', controller: 'active', visitor: 'active' },
 			edges: { fetch: 'static', get: 'flow', read: 'flow' },
