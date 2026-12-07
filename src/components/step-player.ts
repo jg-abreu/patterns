@@ -144,6 +144,8 @@ function setup(root: HTMLElement) {
 		// Abort (rapid click, tab switch, pause) leaves exactly this step's visibility. Registered
 		// before the animations' own listeners, which then clear their inline styles.
 		ctrl.signal.addEventListener('abort', () => applyVisibility(s));
+		// An entering node shows its label for this step from the start (no tween, no pulse).
+		for (const el of labels) if (enteringNodes.has(el.dataset.label!)) setText(el, s.nodeLabels[el.dataset.label!] ?? '');
 
 		const arrived = revealNodes([...enteringNodes].map((id) => nodes.get(id)!), ctrl.signal)
 			.then(() => drawEdges([...enteringEdges].map((id) => edges.get(id)!), ctrl.signal))
@@ -154,19 +156,22 @@ function setup(root: HTMLElement) {
 			const changed = new Set<string>();
 			for (const el of labels) {
 				const id = el.dataset.label!;
+				if (enteringNodes.has(id)) continue; // already written before it faded in
 				const from = before.nodeLabels[id] ?? '';
 				const to = s.nodeLabels[id] ?? '';
 				void tweenLabel(el, from, to, false, ctrl.signal);
 				if (from !== to) changed.add(id);
 			}
 			for (const id of nodes.keys()) if (s.nodes[id] === 'active' && before.nodes[id] !== 'active') changed.add(id);
-			for (const id of enteringNodes) changed.delete(id); // its entrance already showed the change
+			for (const id of enteringNodes) changed.delete(id); // a node that just entered does not pulse
 			for (const id of changed) pulse(nodes.get(id)!);
 			moveTokens(tokens, layout, { animate: true });
 		});
-		// Labels must be right even if this is aborted before the messages arrive.
+		// Labels and tokens must be right even if this is aborted before the messages arrive (a
+		// later render, if that is what aborted, then applies its own state on top).
 		ctrl.signal.addEventListener('abort', () => {
 			for (const el of labels) setText(el, s.nodeLabels[el.dataset.label!] ?? '');
+			moveTokens(tokens, layout, { animate: false });
 		});
 		return arrived;
 	}
@@ -204,7 +209,11 @@ function setup(root: HTMLElement) {
 		if (run === playRun) setPlaying(false);
 	}
 
-	const stop = () => setPlaying(false);
+	/** Pauses ▶; a step entrance in progress snaps to its final state, like the other controls. */
+	const stop = () => {
+		if (playing) motion?.abort();
+		setPlaying(false);
+	};
 
 	play.addEventListener('click', () => {
 		if (playing) stop();

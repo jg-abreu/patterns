@@ -1,5 +1,6 @@
 import type { Diagram, L10n } from './types.ts';
 import { minTokenNodeHeight } from './motion.ts';
+import { appearSteps } from './step-state.ts';
 
 const LANGS = ['pt', 'en'] as const;
 
@@ -134,6 +135,23 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
         }
       }
     }
+  });
+
+  // Progressive reveal: whatever a step cites (state, label, token host, edge state, message) must
+  // already be on screen in that step, or the step would act on an invisible element.
+  const appear = appearSteps(d);
+  const enters = (kind: 'node' | 'edge', id: string, i: number, what: string) => {
+    const at = kind === 'node' ? appear.nodes[id] : appear.edges[id];
+    if (at !== undefined && at > i) {
+      err(`step ${i + 1} cites ${kind} "${id}" (${what}) before it enters at step ${at + 1}`);
+    }
+  };
+  d.steps.forEach((s, i) => {
+    for (const id of Object.keys(s.nodes ?? {})) enters('node', id, i, 'state');
+    for (const id of Object.keys(s.labels ?? {})) enters('node', id, i, 'label');
+    for (const [tk, place] of Object.entries(s.tokens ?? {})) if (place) enters('node', place.at, i, `token "${tk}"`);
+    for (const id of Object.keys(s.edges ?? {})) enters('edge', id, i, 'state');
+    for (const m of s.messages ?? []) enters('edge', m.edge, i, 'message');
   });
 
   // Tokens: nodes that host them must fit them, and two visible tokens cannot share a slot.

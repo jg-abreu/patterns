@@ -28,8 +28,10 @@ export interface StepState {
 /**
  * 0-based step where each node and edge enters (spec 7.8 item 7). An element's own step is the
  * first step citing it (nodes, edges, labels, messages, tokens.at; never cited = the last step).
- * A node enters at min(own, own step of any edge joined to it); an edge at max(own, both of its
- * nodes). `appearAt` (1-based) on a node or edge replaces its computed step.
+ * A node enters at min(own, entry step of any edge joined to it); an edge at max(own, both of its
+ * nodes). The two rules feed each other, so they are iterated from below to the smallest steps
+ * that satisfy both: a node is never pulled in by an edge that itself enters later. `appearAt`
+ * (1-based) on a node or edge replaces its computed step.
  */
 export function appearSteps(d: Diagram): { nodes: Record<string, number>; edges: Record<string, number> } {
   const last = d.steps.length - 1;
@@ -48,6 +50,8 @@ export function appearSteps(d: Diagram): { nodes: Record<string, number>; edges:
   const override = (appearAt: number | undefined) => (appearAt === undefined ? undefined : appearAt - 1);
   const edgeBase = (e: Diagram['edges'][number]) => override(e.appearAt) ?? ownEdge.get(e.id) ?? last;
 
+  // Start every node at its lowest possible step (own, or any joined edge's base), then raise
+  // nodes and edges until both rules hold. Values only grow and are bounded by `last`.
   const nodes: Record<string, number> = {};
   for (const n of d.nodes) {
     let at = ownNode.get(n.id) ?? last;
@@ -55,8 +59,20 @@ export function appearSteps(d: Diagram): { nodes: Record<string, number>; edges:
     nodes[n.id] = override(n.appearAt) ?? at;
   }
   const edges: Record<string, number> = {};
-  for (const e of d.edges) {
-    edges[e.id] = override(e.appearAt) ?? Math.max(edgeBase(e), nodes[e.from] ?? 0, nodes[e.to] ?? 0);
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const e of d.edges) {
+      edges[e.id] = override(e.appearAt) ?? Math.max(edgeBase(e), nodes[e.from] ?? 0, nodes[e.to] ?? 0);
+    }
+    for (const n of d.nodes) {
+      if (n.appearAt !== undefined) continue;
+      let at = ownNode.get(n.id) ?? last;
+      for (const e of d.edges) if (e.from === n.id || e.to === n.id) at = Math.min(at, edges[e.id]);
+      if (at !== nodes[n.id]) {
+        nodes[n.id] = at;
+        changed = true;
+      }
+    }
   }
   return { nodes, edges };
 }

@@ -237,3 +237,17 @@ test('visible: the last step shows everything, even an appearAt override pointin
   assert.deepEqual(Object.keys(s.visible.nodes).sort(), ['a', 'b', 'c', 'd', 'lonely']);
   assert.deepEqual(Object.keys(s.visible.edges).sort(), ['ab', 'ad', 'cd']);
 });
+
+test('appearSteps: a node is never pulled in by an edge that itself enters later', () => {
+  // Review counter-example: a never cited, b forced to step 3, ab carries a message in step 1.
+  const d = revealFixture();
+  d.steps[0].nodes = {};
+  d.steps[1].messages = [];
+  d.steps[0].messages = [{ edge: 'ab' }];
+  d.nodes[1].appearAt = 3; // b
+  const a = appearSteps(d);
+  assert.equal(a.edges.ab, 2);
+  assert.equal(a.nodes.a, 2, 'a enters with ab, not before it');
+  const s0 = computeStepState(d, 0, 'pt', 'theory');
+  assert.equal(s0.visible.nodes.a, false);
+});

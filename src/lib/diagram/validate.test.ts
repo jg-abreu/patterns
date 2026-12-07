@@ -201,10 +201,39 @@ test('appearAt must be an integer between 1 and the number of steps', () => {
     const edgeErrs = run((d) => { d.edges[0].appearAt = bad; });
     assert.ok(edgeErrs.some((e) => e.includes('edge "e1"') && e.includes('appearAt')), `${bad}: ${edgeErrs.join('\n')}`);
   }
-  assert.deepEqual(run((d) => { d.nodes[0].appearAt = 2; d.edges[0].appearAt = 2; }), []);
+  assert.deepEqual(run((d) => { d.nodes[1].appearAt = 1; d.edges[0].appearAt = 1; }), []);
 });
 
 test('an edge cannot appear before one of its nodes', () => {
   const errs = run((d) => { d.nodes[1].appearAt = 2; d.edges[0].appearAt = 1; });
   assert.ok(errs.some((e) => e.includes('edge "e1"') && e.includes('appearAt') && e.includes('"b"')), errs.join('\n'));
+});
+
+test('appearAt cannot be later than a citation of the element (every citation kind)', () => {
+  // Fixture: a cited in step 1, b in step 2, e1 in steps 1 and 2.
+  const cases: [string, (d: Diagram) => void, string, string][] = [
+    ['node state', (d) => { d.nodes[0].appearAt = 2; }, 'node "a"', 'step 1'],
+    ['label', (d) => { d.nodes[0].appearAt = 2; d.steps[0].nodes = {}; d.steps[0].labels = { a: { pt: 'y', en: 'y' } }; }, 'node "a"', 'step 1'],
+    ['tokens.at', (d) => {
+      d.nodes[0].h = 120;
+      d.nodes[0].appearAt = 2;
+      d.steps[0].nodes = {};
+      d.tokens = [{ id: 't', label: { pt: 'T', en: 'T' } }];
+      d.steps[0].tokens = { t: { at: 'a' } };
+    }, 'node "a"', 'step 1'],
+    ['edge state', (d) => { d.edges[0].appearAt = 2; d.nodes[1].appearAt = 2; }, 'edge "e1"', 'step 1'],
+    ['message', (d) => {
+      d.steps[0].edges = {};
+      d.steps[0].messages = [{ edge: 'e1' }];
+      d.edges[0].appearAt = 2;
+    }, 'edge "e1"', 'step 1'],
+    ['edge pulled late by a node', (d) => { d.nodes[1].appearAt = 2; }, 'edge "e1"', 'step 1'],
+  ];
+  for (const [name, mut, who, where] of cases) {
+    const errs = run(mut);
+    assert.ok(
+      errs.some((e) => e.startsWith('demo: ') && e.includes(who) && e.includes(where) && e.includes('before it enters')),
+      `${name}: ${errs.join('\n')}`,
+    );
+  }
 });

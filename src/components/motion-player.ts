@@ -282,47 +282,71 @@ export function revealNodes(els: SVGGElement[], signal?: AbortSignal): Promise<v
 	);
 }
 
+let maskSeq = 0;
+
 /**
- * Draws edges that enter the scene from source to target with stroke-dasharray/dashoffset, their
- * label fading in with them. The arrowhead stays hidden (`.is-drawing`) until the line reaches
- * it. Resolves when they are all drawn; abort shows them finished at once.
+ * Draws edges that enter the scene from source to target, their label fading in with them. The
+ * edge's own path keeps its style (a `flow` edge keeps its running dashes): a mask made of a copy
+ * of the path, wide and white, is revealed with stroke-dasharray/dashoffset. The arrowhead stays
+ * hidden (`.is-drawing`) until the line reaches it. Resolves when they are all drawn; abort shows
+ * them finished at once.
  */
 export function drawEdges(els: SVGGElement[], signal?: AbortSignal): Promise<void> {
 	// Aborted already (this runs after the nodes' entrance): a later render may own these elements
 	// now, so touch nothing.
 	if (els.length === 0 || signal?.aborted) return Promise.resolve();
 	const parts = els.map((el) => {
-		el.classList.add('is-drawing');
-		el.classList.remove('is-hidden');
 		const path = el.querySelector<SVGGeometryElement>('path');
 		const label = el.querySelector<SVGElement>('.edge-label');
 		const length = path ? path.getTotalLength() : 0;
+		let mask: SVGMaskElement | null = null;
+		let reveal: SVGPathElement | null = null;
+		const svg = el.ownerSVGElement;
+		if (path && svg) {
+			// userSpaceOnUse: a straight line has a zero-height bounding box, which would mask it all.
+			const vb = svg.viewBox.baseVal;
+			mask = svgEl('mask', {
+				id: `edge-draw-${++maskSeq}`,
+				maskUnits: 'userSpaceOnUse',
+				x: vb.x - vb.width,
+				y: vb.y - vb.height,
+				width: vb.width * 3,
+				height: vb.height * 3,
+			});
+			reveal = svgEl('path', {
+				d: path.getAttribute('d') ?? '',
+				fill: 'none',
+				stroke: '#fff',
+				'stroke-width': 16,
+				'stroke-dasharray': `${length} ${length}`,
+				'stroke-dashoffset': length,
+			});
+			mask.append(reveal);
+			(svg.querySelector('defs') ?? svg).append(mask);
+			path.setAttribute('mask', `url(#${mask.id})`);
+		}
+		el.classList.add('is-drawing');
+		el.classList.remove('is-hidden');
 		// The label's resting opacity depends on the edge state (which may have just changed and
 		// be mid-transition): read it with transitions off, then fade towards it.
 		if (label) label.style.transition = 'none';
 		const target = label ? parseFloat(getComputedStyle(label).opacity) || 1 : 1;
-		if (path) {
-			path.style.animation = 'none';
-			path.style.strokeDasharray = `${length} ${length}`;
-		}
-		return { el, path, label, length, target };
+		if (label) label.style.opacity = '0';
+		return { el, path, label, length, target, mask, reveal };
 	});
 	return tween(
 		EDGE_DRAW_MS,
 		(t) => {
 			for (const p of parts) {
-				if (p.path) p.path.style.strokeDashoffset = String(p.length * (1 - t));
+				p.reveal?.setAttribute('stroke-dashoffset', String(p.length * (1 - t)));
 				if (p.label) p.label.style.opacity = String(p.target * t);
 			}
 		},
 		() => {
 			for (const p of parts) {
 				p.el.classList.remove('is-drawing');
-				if (p.path) {
-					p.path.style.animation = '';
-					p.path.style.strokeDasharray = '';
-					p.path.style.strokeDashoffset = '';
-				}
+				p.path?.removeAttribute('mask');
+				p.mask?.remove();
 				if (p.label) {
 					p.label.style.opacity = '';
 					p.label.style.transition = '';

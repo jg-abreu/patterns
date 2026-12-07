@@ -58,8 +58,6 @@ const diagram: Diagram = {
 			w: 230,
 			h: 64,
 			kind: 'queue',
-			// Cited (dim) from step 1, but the channel only matters once the service publishes.
-			appearAt: 3,
 		},
 		{
 			id: 'cache',
@@ -95,7 +93,7 @@ const diagram: Diagram = {
 				pt: 'No meu portfólio, o ProfileCardCache guarda o card de perfil já renderizado em SVG, e todo visitante recebe essa cópia. Ele também é o observador: o Spring o registra como ouvinte do evento Published. Enquanto isso, o @Scheduled refaz o card a cada 15 minutos, com dados novos do GitHub.',
 				en: 'In my portfolio, ProfileCardCache keeps the profile card already rendered as SVG, and every visitor gets that copy. It is also the observer: Spring registers it as a listener for the Published event. Meanwhile, a @Scheduled job rebuilds the card every 15 minutes with fresh GitHub data.',
 			},
-			nodes: { cache: 'active', events: 'dim' },
+			nodes: { cache: 'active' },
 			edges: { serve: 'flow' },
 			code: { theory: [1, 2, 3, 9], mine: [1, 2, 4, 5] },
 		},
@@ -105,7 +103,7 @@ const diagram: Diagram = {
 				pt: 'No admin, eu clico em publicar. O publish() roda numa transação: copia o rascunho para as configurações publicadas e salva no banco. O cache continua com o card v1, porque ninguém avisou nada a ele.',
 				en: 'In the admin panel I hit publish. publish() runs in a transaction that copies the draft into the published settings and saves them. The cache still holds card v1, because nobody has told it anything yet.',
 			},
-			nodes: { service: 'active', events: 'dim' },
+			nodes: { service: 'active' },
 			edges: { serve: 'static' },
 			labels: { service: { pt: 'publicado', en: 'published' } },
 			code: { theory: [11, 12] },
