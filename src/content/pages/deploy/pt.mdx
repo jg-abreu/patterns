@@ -1,0 +1,63 @@
+---
+title: Deploy de site estático com API atrás de proxy
+summary: Um push na main gera o site numa máquina limpa, o rsync copia o resultado para o servidor e troca os arquivos de uma vez só; o nginx serve o estático, manda /api para a API e fica atrás da Cloudflare.
+kind: system-design
+tags: [deploy, ci, nginx, cloudflare]
+order: 150
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## Quando usar
+
+Quando o site é estático e pode ser gerado inteiro de uma vez, e a parte dinâmica é pequena o bastante para morar numa API separada. Na história, é o site da piscina do bairro. No meu portfólio, é o site em Astro: o build gera `dist/`, e as partes dinâmicas, como o formulário de contato, o contador de visitas e o admin, falam com a API em Spring.
+
+O que se ganha é que ninguém edita arquivo no servidor. Toda versão nasce de um commit, é montada numa máquina limpa e chega inteira. Se o build falha, nada sai do lugar.
+
+Eu não usaria assim quando o deploy precisa trocar o front e a API juntos, num passo só, ou quando a troca tem que ser instantânea e reversível com um clique. Aí faz mais sentido ter pastas de release com um link, como na história, ou imagens versionadas.
+
+## Como está no código
+
+- **Gatilhos.** O workflow `Deploy` roda em push na `main`, menos quando a mudança é só em `api/**` ou no `api-ci.yml` (`.github/workflows/deploy.yml:6-11`), todo dia às 09:00 UTC para atualizar o snapshot do GitHub (`:12-13`) e sob demanda (`:14`). O `concurrency` com `cancel-in-progress: false` deixa um deploy por vez; o mais novo espera (`:17-19`).
+- **Build.** Node 24, `npm ci` e `npm run build` (`:35-44`). O build lê projetos, recomendações e a página de links publicados em `https://joaoabreu.dev/api/...` (`:47-49`). O comentário em `:42-43` diz o que acontece se a API não responde: o build falha e o site no ar continua.
+- **SSH.** Os segredos `DEPLOY_SSH_KEY` e `DEPLOY_KNOWN_HOSTS` viram `~/.ssh/deploy_key` (modo 600) e `~/.ssh/known_hosts` (`:53-61`). O `ssh` roda com `StrictHostKeyChecking=yes` (`:70`), então um servidor com outra impressão digital é recusado. O usuário `deploy` não tem sudo (`deploy/README.md:57-68`).
+- **Cópia.** `rsync -az --delete-delay --delay-updates` de `dist/` para `deploy@${DEPLOY_HOST}:/var/www/portfolio/` (`:65-71`). O endereço vem do segredo `DEPLOY_HOST` e não aparece no repositório.
+- **nginx.** `root /var/www/portfolio` (`deploy/nginx/portfolio.conf:42`), `/` redireciona para `/en/` (`:58-60`), e HTML vem com `expires -1` enquanto `/_astro/` tem cache de um ano (`:6-10`). Assim um deploy aparece na hora, e os arquivos com hash no nome ficam em cache.
+- **API.** `/api/`, `/oauth2/`, `/login/oauth2/` e `/admin` vão para o upstream `portfolio_api` (`:63-80`), com duas instâncias em `127.0.0.1:8080` e `:8081` (`:15-20`). Elas são os serviços `api` e `api-b` de `api/compose.production.yaml` (`:29-40` e `:95-101`).
+
+## O que mudou em relação ao resumo
+
+O resumo que eu tinha era "push na main → build → rsync → nginx serve o estático e faz proxy de `/api` para o Spring no Compose → Cloudflare na frente". Isso está certo, com três detalhes que o código mostra:
+
+- Não é um Spring só. São duas instâncias, e o nginx escolhe com `hash $http_cf_connecting_ip consistent` (`portfolio.conf:16`). Cada visitante cai sempre na mesma, o que mantém a sessão do admin e os limites por visitante. Se uma falha, `proxy_next_upstream error timeout` com `proxy_next_upstream_tries 2` tenta a outra (`:68-69`).
+- O workflow não toca na API. Ele ignora mudanças em `api/**` e só copia `dist/`. O JAR é gerado e testado fora da VM e entra no contêiner como um arquivo montado só para leitura (`compose.production.yaml:70-76`); quem sobe as instâncias é um `docker compose --profile api up -d` feito à mão (`api/PRODUCTION.md:23-29`).
+- O deploy também roda sem push: todo dia, para atualizar os dados do GitHub, e quando a API publica algo pelo admin (`deploy/README.md:105`).
+
+## A Cloudflare na frente
+
+O comentário do arquivo do nginx já diz: o site fica atrás do proxy da Cloudflare, com SSL no modo Full (strict) (`portfolio.conf:1`). Entre a Cloudflare e o nginx o certificado é um Cloudflare Origin CA (`:37-39`), que nenhum navegador aceita, mas a Cloudflare sim. O firewall da VM só libera as portas 80 e 443 para as faixas de IP da Cloudflare (`deploy/README.md:24` e `:150`).
+
+Por isso o nginx usa o `CF-Connecting-IP` para escolher a instância: o endereço que chega até ele é sempre o da Cloudflare. A API, por sua vez, só confia nesse cabeçalho quando o pedido vem do gateway do Docker e a origem está numa faixa da Cloudflare (`compose.production.yaml:65-69`, `api/PRODUCTION.md:45`).
+
+## Por que `--delay-updates` e `--delete-delay`
+
+Sem essas flags, o rsync troca arquivo por arquivo. Um visitante que chegasse no meio poderia receber um `index.html` novo apontando para um CSS que ainda não chegou, que é o problema da história. Com `--delay-updates`, cada arquivo novo fica num nome temporário e todos são renomeados no fim. Com `--delete-delay`, o que sumiu do build só é apagado depois disso (comentário em `deploy.yml:63-64`).
+
+A troca não é atômica como o link da história: são vários renames seguidos, um por arquivo. Na prática, a janela é de milissegundos. E os arquivos de `/_astro/` têm hash no nome, então o CSS e o JS de uma versão nunca sobrescrevem os da outra.
+
+## Prós e contras
+
+**Prós**
+
+- Toda versão vem de um commit e de um build limpo. Ninguém edita no servidor.
+- Se o build quebra ou a API não responde, o site no ar fica como estava.
+- A chave de deploy só entra como um usuário sem sudo, e o `known_hosts` fixo impede mandar os arquivos para outro servidor.
+- O servidor de origem só aparece para a Cloudflare.
+
+**Contras**
+
+- Não há rollback de um clique: voltar é reverter o commit e esperar outro deploy.
+- A troca com rsync é rápida, mas não é atômica.
+- O build depende da API em produção. Se ela cai, não sai deploy nenhum, nem para corrigir um texto.
+- A API tem um processo à parte e manual. Uma mudança que mexe no front e na API ao mesmo tempo precisa de duas etapas, na ordem certa.

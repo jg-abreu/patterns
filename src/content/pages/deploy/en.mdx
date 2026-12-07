@@ -1,0 +1,63 @@
+---
+title: Static site deploy with an API behind a proxy
+summary: A push to main builds the site on a clean machine, rsync copies the result to the server and swaps the files in one go; nginx serves the static files, sends /api to the API and sits behind Cloudflare.
+kind: system-design
+tags: [deploy, ci, nginx, cloudflare]
+order: 150
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+When the site is static and can be generated in one go, and the dynamic part is small enough to live in a separate API. In the story, that's the neighborhood pool's website. In my portfolio, it's the Astro site: the build produces `dist/`, and the dynamic parts, such as the contact form, the visit counter and the admin, talk to the Spring API.
+
+What you get is that nobody edits files on the server. Every version starts from a commit, is built on a clean machine and arrives whole. If the build fails, nothing moves.
+
+I wouldn't do it this way when a deploy has to change the front end and the API together, in one step, or when the switch has to be instant and reversible with one click. Then release folders behind a link, as in the story, or versioned images make more sense.
+
+## How the code does it
+
+- **Triggers.** The `Deploy` workflow runs on a push to `main`, except when the change is only in `api/**` or `api-ci.yml` (`.github/workflows/deploy.yml:6-11`), every day at 09:00 UTC to refresh the GitHub snapshot (`:12-13`) and on demand (`:14`). `concurrency` with `cancel-in-progress: false` allows one deploy at a time; the newer one waits (`:17-19`).
+- **Build.** Node 24, `npm ci` and `npm run build` (`:35-44`). The build reads published projects, recommendations and the links page from `https://joaoabreu.dev/api/...` (`:47-49`). The comment at `:42-43` says what happens if the API does not answer: the build fails and the live site stays.
+- **SSH.** The `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS` secrets become `~/.ssh/deploy_key` (mode 600) and `~/.ssh/known_hosts` (`:53-61`). `ssh` runs with `StrictHostKeyChecking=yes` (`:70`), so a server with a different fingerprint is refused. The `deploy` user has no sudo (`deploy/README.md:57-68`).
+- **Copy.** `rsync -az --delete-delay --delay-updates` from `dist/` to `deploy@${DEPLOY_HOST}:/var/www/portfolio/` (`:65-71`). The address comes from the `DEPLOY_HOST` secret and is not in the repository.
+- **nginx.** `root /var/www/portfolio` (`deploy/nginx/portfolio.conf:42`), `/` redirects to `/en/` (`:58-60`), and HTML comes with `expires -1` while `/_astro/` is cached for a year (`:6-10`). So a deploy shows up at once, and files with a hash in their name stay cached.
+- **API.** `/api/`, `/oauth2/`, `/login/oauth2/` and `/admin` go to the `portfolio_api` upstream (`:63-80`), with two instances on `127.0.0.1:8080` and `:8081` (`:15-20`). They are the `api` and `api-b` services in `api/compose.production.yaml` (`:29-40` and `:95-101`).
+
+## What changed from the summary
+
+The summary I had was "push to main → build → rsync → nginx serves the static files and proxies `/api` to Spring in Compose → Cloudflare in front". That holds, with three details the code shows:
+
+- It is not one Spring app. There are two instances, and nginx picks with `hash $http_cf_connecting_ip consistent` (`portfolio.conf:16`). Each visitor always lands on the same one, which keeps admin sessions and per-visitor limits intact. If one fails, `proxy_next_upstream error timeout` with `proxy_next_upstream_tries 2` tries the other (`:68-69`).
+- The workflow does not touch the API. It ignores changes in `api/**` and only copies `dist/`. The JAR is built and tested outside the VM and mounted read-only into the container (`compose.production.yaml:70-76`); the instances are started by hand with `docker compose --profile api up -d` (`api/PRODUCTION.md:23-29`).
+- The deploy also runs without a push: every day, to refresh the GitHub data, and when the API publishes something from the admin (`deploy/README.md:105`).
+
+## Cloudflare in front
+
+The nginx file says it in its first comment: the site sits behind the Cloudflare proxy, with SSL in Full (strict) mode (`portfolio.conf:1`). Between Cloudflare and nginx the certificate is a Cloudflare Origin CA one (`:37-39`), which no browser accepts but Cloudflare does. The VM firewall only opens ports 80 and 443 to Cloudflare's IP ranges (`deploy/README.md:24` and `:150`).
+
+That is why nginx uses `CF-Connecting-IP` to pick the instance: the address that reaches it is always Cloudflare's. The API, in turn, only trusts that header when the request comes from the Docker gateway and its source is in a Cloudflare range (`compose.production.yaml:65-69`, `api/PRODUCTION.md:45`).
+
+## Why `--delay-updates` and `--delete-delay`
+
+Without those flags, rsync replaces one file at a time. A visitor arriving halfway could get a new `index.html` pointing to a stylesheet that has not arrived yet, which is the story's problem. With `--delay-updates`, each new file waits under a temporary name and they are all renamed at the end. With `--delete-delay`, whatever left the build is only deleted after that (comment at `deploy.yml:63-64`).
+
+The swap is not atomic like the story's link: it is several renames in a row, one per file. In practice the window is milliseconds. And the files in `/_astro/` have a hash in their name, so one version's CSS and JS never overwrite another's.
+
+## Pros and cons
+
+**Pros**
+
+- Every version comes from a commit and a clean build. Nobody edits on the server.
+- If the build breaks or the API does not answer, the live site stays as it was.
+- The deploy key only logs in as a user without sudo, and the pinned `known_hosts` stops the files from going to some other server.
+- The origin server is only visible to Cloudflare.
+
+**Cons**
+
+- There is no one-click rollback: going back means reverting the commit and waiting for another deploy.
+- The rsync swap is quick, but not atomic.
+- The build depends on the production API. If it is down, no deploy goes out, not even to fix a typo.
+- The API has its own, manual process. A change that touches both the front end and the API needs two steps, in the right order.
