@@ -115,6 +115,12 @@ const countText = (label: string, n: number, total: number) =>
 // step-player.ts (kept in step with it: DIAGRAM_MIN 0.45, DIAGRAM_MAX 0.7, CODE_MIN_REM 26) for the
 // first chapter, so the stage's columns don't move when the deferred module script takes over.
 const preFit = `(function(){var root=document.currentScript&&document.currentScript.previousElementSibling;if(!root||!document.documentElement.classList.contains('js')||!matchMedia('(min-width: 760px)').matches)return;var svg=root.querySelector('svg.diagram');if(!svg)return;var vb=svg.viewBox.baseVal;var px=function(v){return parseFloat(v)||0};var b=getComputedStyle(svg);var padX=px(b.paddingLeft)+px(b.paddingRight)+px(b.borderLeftWidth)+px(b.borderRightWidth);var padY=px(b.paddingTop)+px(b.paddingBottom)+px(b.borderTopWidth)+px(b.borderBottomWidth);var height=svg.getBoundingClientRect().height-padY;var total=root.clientWidth;var codeMin=26*px(getComputedStyle(document.documentElement).fontSize);var max=Math.min(0.7*total,total-px(getComputedStyle(root).columnGap)-codeMin);var width=Math.max(0.45*total,Math.min(height*vb.width/vb.height+padX,max));root.style.gridTemplateColumns=Math.round(width)+'px minmax(0, 1fr)'})();`;
+// html.js lays the stage out before step-player.ts runs. If that module never runs (it failed to
+// load, threw, or was blocked), the stage would stay with dead controls and the project chapter
+// out of reach. Module scripts run before the window's load event, and setup() marks each player
+// .is-enhanced synchronously, so at load a player without it means the module is not coming: the
+// page drops html.js and goes back to the no-JavaScript layout (both chapters, full step lists).
+const fallback = `addEventListener('load',function(){var p=document.querySelectorAll('[data-step-player]');for(var i=0;i<p.length;i++)if(!p[i].classList.contains('is-enhanced')){document.documentElement.classList.remove('js');for(var j=0;j<p.length;j++)p[j].style.gridTemplateColumns='';return}});`;
 ---
 
 <section
@@ -267,6 +273,7 @@ const preFit = `(function(){var root=document.currentScript&&document.currentScr
 	</div>
 </section>
 <script is:inline set:html={preFit} />
+<script is:inline set:html={fallback} />
 
 <script>
 	import './step-player.ts';
