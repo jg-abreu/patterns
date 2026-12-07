@@ -26,7 +26,7 @@ function fixture(): Diagram {
         text: { pt: 'texto', en: 'text' },
         nodes: { b: 'active' },
         edges: { e1: 'flow' },
-        labels: { e1: { pt: 'x', en: 'x' } },
+        labels: { b: { pt: 'x', en: 'x' } },
         code: { theory: [5], mine: [5] },
       },
     ],
@@ -93,6 +93,18 @@ test('commit must be 40-hex', () => {
 
 test('inverted lines range', () => {
   assert.ok(run((d) => { d.code.mine!.lines = [20, 10]; }).length > 0);
+});
+
+test('step labeling an unknown id is an error', () => {
+  const errs = run((d) => { d.steps[1].labels = { nope: { pt: 'x', en: 'x' } }; });
+  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('"nope"')), errs.join('
+'));
+});
+
+test('step labels keyed by an edge id is an error', () => {
+  const errs = run((d) => { d.steps[1].labels = { e1: { pt: 'x', en: 'x' } }; });
+  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('labels unknown node "e1"')), errs.join('
+'));
 });
 
 test('accumulates multiple errors', () => {

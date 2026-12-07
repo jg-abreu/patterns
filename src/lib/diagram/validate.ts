@@ -68,7 +68,7 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
       if (!edgeIds.has(id)) err(`${at} references unknown edge "${id}"`);
     }
     for (const [id, label] of Object.entries(s.labels ?? {})) {
-      if (!edgeIds.has(id)) err(`${at} labels unknown edge "${id}"`);
+      if (!nodeIds.has(id)) err(`${at} labels unknown node "${id}"`);
       checkL10n(label, `${at} label "${id}"`);
     }
     for (const line of s.code.theory ?? []) {
