@@ -1,0 +1,170 @@
+<h2>Como seria uma página de padrão com animação passo a passo?</h2>
+<p class="subtitle">Os três modelos usam o mesmo exemplo, o padrão Observer. Clique em "Próximo" em cada um para ver a animação. Depois clique no card do modelo que mais te agrada (pode escolher mais de um).</p>
+
+<style>
+  .pp-wrap { display:flex; flex-direction:column; gap:28px; margin-top:18px; }
+  .pp-card { border:1px solid var(--border); border-radius:12px; padding:18px; background:var(--bg-secondary); cursor:pointer; transition:border-color .2s; }
+  .pp-card.selected { border-color:var(--selected-border); background:var(--selected-bg); }
+  .pp-head { display:flex; align-items:baseline; gap:10px; margin-bottom:4px; }
+  .pp-letter { font-weight:700; color:var(--accent); font-size:18px; }
+  .pp-head h3 { margin:0; }
+  .pp-desc { color:var(--text-secondary); margin:0 0 14px; font-size:14px; }
+  .pp-row { display:flex; gap:16px; flex-wrap:wrap; }
+  .pp-diagram { flex:1 1 360px; background:var(--bg-primary); border:1px solid var(--border); border-radius:10px; padding:8px; }
+  .pp-side { flex:1 1 280px; display:flex; flex-direction:column; gap:10px; }
+  .pp-controls { display:flex; align-items:center; gap:8px; margin-top:10px; }
+  .pp-controls button { background:var(--bg-tertiary); color:var(--text-primary); border:1px solid var(--border); border-radius:8px; padding:6px 14px; cursor:pointer; font:inherit; }
+  .pp-controls button.next { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .pp-controls .count { color:var(--text-tertiary); font-size:13px; margin-left:auto; }
+  .pp-dots { display:flex; gap:6px; }
+  .pp-dots span { width:8px; height:8px; border-radius:50%; background:var(--border); }
+  .pp-dots span.on { background:var(--accent); }
+  .pp-narr { background:var(--bg-primary); border-left:3px solid var(--accent); padding:10px 12px; border-radius:6px; font-size:14px; min-height:62px; }
+  .pp-narr b { display:block; margin-bottom:4px; }
+  .pp-code { background:#1e1e2e; color:#cdd6f4; font-family:ui-monospace,Consolas,monospace; font-size:12.5px; border-radius:8px; padding:10px 0; margin:0; overflow:auto; }
+  .pp-code div { padding:1px 12px; white-space:pre; transition:background .25s; }
+  .pp-code div.hl { background:rgba(137,180,250,.22); box-shadow:inset 3px 0 0 #89b4fa; }
+  .pp-tabs { display:flex; gap:4px; }
+  .pp-tabs button { border:1px solid var(--border); background:var(--bg-primary); color:var(--text-secondary); padding:5px 12px; border-radius:8px 8px 0 0; cursor:pointer; font:inherit; font-size:13px; }
+  .pp-tabs button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .pp-repo { font-size:12px; color:var(--text-tertiary); }
+  .pp-repo a { color:var(--accent); }
+
+  svg.obs text { font-family:system-ui,sans-serif; font-size:13px; fill:var(--text-primary); }
+  svg.obs .box { fill:var(--bg-secondary); stroke:var(--border); stroke-width:1.5; transition:all .35s; }
+  svg.obs .box.on { fill:rgba(99,102,241,.18); stroke:var(--accent); stroke-width:2.5; }
+  svg.obs .box.done { fill:rgba(34,197,94,.18); stroke:var(--success); stroke-width:2.5; }
+  svg.obs .ln { stroke:var(--border); stroke-width:1.5; fill:none; opacity:.35; transition:all .35s; }
+  svg.obs .ln.sub { stroke:var(--text-secondary); opacity:1; stroke-dasharray:5 4; }
+  svg.obs .ln.notify { stroke:var(--accent); opacity:1; stroke-width:2.5; stroke-dasharray:8 6; animation:flow .6s linear infinite; }
+  svg.obs .small { font-size:11px; fill:var(--text-tertiary); }
+  svg.obs .badge { opacity:0; transition:opacity .35s; }
+  svg.obs .badge.show { opacity:1; }
+  @keyframes flow { to { stroke-dashoffset:-14; } }
+</style>
+
+<div class="pp-wrap" id="pp-root"></div>
+
+<script>
+(function(){
+  const STEPS = [
+    { t:"1. Os observadores se inscrevem", d:"E-mail, Estoque e Nota Fiscal pedem ao Pedido: \"me avise quando algo mudar\". O Pedido só guarda uma lista; ele não sabe o que cada um faz.", lines:[5,6,7], sub:true },
+    { t:"2. O estado do Pedido muda", d:"Alguém chama pedido.pagar(). O status passa de \"aberto\" para \"pago\".", lines:[9], subj:true, sub:true },
+    { t:"3. O Pedido avisa todo mundo", d:"notificar() percorre a lista e chama atualizar() em cada observador. Ele não depende das classes concretas.", lines:[10,13,14], subj:true, notify:true },
+    { t:"4. Cada um reage do seu jeito", d:"O E-mail manda a confirmação, o Estoque baixa os itens e a Nota é emitida. Para adicionar um observador novo, o Pedido não muda.", lines:[16,17,18], done:true }
+  ];
+  const CODE = [
+    "class Pedido {",
+    "  observadores = [];",
+    "  inscrever(o) { this.observadores.push(o); }",
+    "",
+    "  // main.js",
+    "  // pedido.inscrever(new Email());",
+    "  // pedido.inscrever(new Estoque());",
+    "  // pedido.inscrever(new NotaFiscal());",
+    "",
+    "  pagar() { this.status = 'pago';",
+    "            this.notificar(); }",
+    "",
+    "  notificar() {",
+    "    for (const o of this.observadores)",
+    "      o.atualizar(this);",
+    "  }",
+    "}",
+    "Email.atualizar   = p => enviar(p.cliente);",
+    "Estoque.atualizar = p => baixar(p.itens);",
+    "Nota.atualizar    = p => emitir(p);"
+  ];
+  const MYCODE = [
+    "// repo: seu-usuario/loja-api  •  src/eventos/pedido.ts",
+    "export class PedidoService {",
+    "  private listeners: Listener[] = [];",
+    "  on(l: Listener) { this.listeners.push(l); }",
+    "",
+    "  // app.module.ts",
+    "  // service.on(emailListener);",
+    "  // service.on(estoqueListener);",
+    "  // service.on(nfListener);",
+    "  async confirmarPagamento(id) {",
+    "    await this.repo.marcarPago(id);",
+    "    this.emit(id);",
+    "  }",
+    "  private emit(id) {",
+    "    this.listeners.forEach(l => l.handle(id));",
+    "  }",
+    "}",
+    "emailListener.handle   = id => mailer.send(id);",
+    "estoqueListener.handle = id => estoque.baixar(id);",
+    "nfListener.handle      = id => nf.emitir(id);"
+  ];
+
+  function svg(id){
+    const obs = [["Email","E-mail",70],["Estoque","Estoque",210],["Nota","Nota Fiscal",350]];
+    let s = `<svg class="obs" viewBox="0 0 440 240" width="100%" style="max-width:560px;display:block;margin:0 auto">`;
+    s += `<rect id="${id}-subj" class="box" x="150" y="18" width="140" height="54" rx="10"/>`;
+    s += `<text x="220" y="42" text-anchor="middle" font-weight="600">Pedido</text>`;
+    s += `<text x="220" y="60" text-anchor="middle" class="small" id="${id}-status">status: aberto</text>`;
+    obs.forEach(([k,label,x])=>{
+      s += `<path id="${id}-ln-${k}" class="ln" d="M220 72 C220 120, ${x} 120, ${x} 166"/>`;
+      s += `<rect id="${id}-${k}" class="box" x="${x-58}" y="166" width="116" height="46" rx="10"/>`;
+      s += `<text x="${x}" y="194" text-anchor="middle">${label}</text>`;
+      s += `<text x="${x}" y="230" text-anchor="middle" class="small badge" id="${id}-b-${k}">✓ ${k==="Email"?"e-mail enviado":k==="Estoque"?"itens baixados":"nota emitida"}</text>`;
+    });
+    s += `<text x="12" y="120" class="small">observadores</text></svg>`;
+    return s;
+  }
+  function codeBlock(id, lines){ return `<pre class="pp-code" id="${id}">${lines.map((l,i)=>`<div data-i="${i}">${l.replace(/</g,"&lt;")||" "}</div>`).join("")}</pre>`; }
+  function controls(id){ return `<div class="pp-controls"><button data-act="prev">◀ Anterior</button><button class="next" data-act="next">Próximo ▶</button><div class="pp-dots">${STEPS.map(()=>"<span></span>").join("")}</div><span class="count" id="${id}-count"></span></div>`; }
+
+  const VARIANTS = [
+    { k:"a", title:"Diagrama + narração", desc:"O diagrama ocupa a largura toda e o texto de cada passo fica embaixo. É o mais simples e o que funciona melhor no celular.",
+      body:id=>`<div class="pp-diagram">${svg(id)}</div>${controls(id)}<div class="pp-narr" id="${id}-narr" style="margin-top:10px"></div>` },
+    { k:"b", title:"Diagrama + código sincronizado", desc:"A cada passo, as linhas de código correspondentes acendem ao lado do diagrama. Conecta o desenho ao código.",
+      body:id=>`<div class="pp-row"><div class="pp-diagram">${svg(id)}${controls(id)}</div><div class="pp-side"><div class="pp-narr" id="${id}-narr"></div>${codeBlock(id+"-code",CODE)}</div></div>` },
+    { k:"c", title:"Teoria × no meu projeto", desc:"Como o B, mas com uma aba que troca o código genérico pelo trecho real do seu repositório. A mesma animação serve para os dois. É o modelo que mais faz a vitrine trabalhar.",
+      body:id=>`<div class="pp-row"><div class="pp-diagram">${svg(id)}${controls(id)}</div><div class="pp-side"><div class="pp-narr" id="${id}-narr"></div><div><div class="pp-tabs"><button class="on" data-tab="teoria">Teoria</button><button data-tab="meu">No meu projeto</button></div>${codeBlock(id+"-code",CODE)}</div><div class="pp-repo" id="${id}-repo">Exemplo genérico do padrão.</div></div></div>` }
+  ];
+
+  const root = document.getElementById("pp-root");
+  VARIANTS.forEach(v=>{
+    const id = "pp"+v.k;
+    const card = document.createElement("div");
+    card.className = "pp-card"; card.dataset.choice = v.k;
+    card.innerHTML = `<div class="pp-head"><span class="pp-letter">${v.k.toUpperCase()}</span><h3>${v.title}</h3></div><p class="pp-desc">${v.desc}</p>${v.body(id)}`;
+    root.appendChild(card);
+    let step = 0, mine = false;
+    const $ = s => card.querySelector(s);
+    function render(){
+      const st = STEPS[step];
+      $("#"+id+"-subj").setAttribute("class","box"+(st.subj?" on":""));
+      $("#"+id+"-status").textContent = "status: "+(step>=1?"pago":"aberto");
+      ["Email","Estoque","Nota"].forEach(k=>{
+        $("#"+id+"-ln-"+k).setAttribute("class","ln"+(st.notify?" notify":st.sub?" sub":""));
+        $("#"+id+"-"+k).setAttribute("class","box"+(st.done?" done":st.notify?" on":""));
+        $("#"+id+"-b-"+k).setAttribute("class","small badge"+(st.done?" show":""));
+      });
+      $("#"+id+"-narr").innerHTML = `<b>${st.t}</b>${st.d}`;
+      $("#"+id+"-count").textContent = `passo ${step+1} de ${STEPS.length}`;
+      card.querySelectorAll(".pp-dots span").forEach((d,i)=>d.classList.toggle("on",i<=step));
+      const code = card.querySelector(".pp-code");
+      if(code){
+        const hl = (mine ? {0:[3,6,7,8],1:[9,10],2:[11,13,14],3:[17,18,19]} : {0:[2,5,6,7],1:[9],2:[10,12,13,14],3:[17,18,19]})[step];
+        code.querySelectorAll("div").forEach(d=>d.classList.toggle("hl",hl.includes(+d.dataset.i)));
+      }
+    }
+    card.addEventListener("click",e=>{
+      const act = e.target.dataset && e.target.dataset.act;
+      const tab = e.target.dataset && e.target.dataset.tab;
+      if(act){ e.stopPropagation(); step = act==="next"?Math.min(step+1,STEPS.length-1):Math.max(step-1,0); render(); return; }
+      if(tab){ e.stopPropagation(); mine = tab==="meu";
+        card.querySelectorAll(".pp-tabs button").forEach(b=>b.classList.toggle("on",b.dataset.tab===tab));
+        const old = card.querySelector(".pp-code"); const tmp = document.createElement("div");
+        tmp.innerHTML = codeBlock(id+"-code", mine?MYCODE:CODE); old.replaceWith(tmp.firstChild);
+        $("#"+id+"-repo").innerHTML = mine ? 'Trecho real do seu repositório, com link para o arquivo: <a href="#" onclick="event.preventDefault()">loja-api/src/eventos/pedido.ts</a> (exemplo ilustrativo)' : "Exemplo genérico do padrão.";
+        render(); return; }
+      card.classList.toggle("selected");
+    });
+    render();
+  });
+})();
+</script>
