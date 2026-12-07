@@ -328,9 +328,11 @@ Spec: seção 7.8. Esta tarefa e as Tasks 6b e 6c foram acrescentadas em 2026-12
 
 ---
 
-### Task 6c: Observer com mensagens
+### Task 6c: Observer com mensagens e proporção do palco
 
-**Files:** `src/content/pages/observer/diagram.ts`
+**Files:** `src/content/pages/observer/diagram.ts`, `src/lib/diagram/validate.ts` (+ teste)
+
+**Proporção (ruling R10):** para o palco em tela cheia não sobrar vazio acima e abaixo do diagrama, todo `viewBox` precisa ter proporção `w/h` entre **1,2 e 1,6**. O validador rejeita valores fora dessa faixa com `viewBox aspect <r> outside 1.2–1.6`. Teste: 600×280 (2,14) dá erro, 600×400 (1,5) passa e 600×500 (1,2) passa. Redesenhar o Observer em cerca de 600×400, reposicionando as caixas (pode usar mais altura, como colocar o visitante embaixo) e mantendo as setas legíveis. Conferir em 1366×768, 1920×1080 e 2560×1440: a margem vazia acima e abaixo do SVG deve ficar perto de 0, salvo se o limite de 70% atuar.
 
 Acrescentar `messages`:
 - Passo 3: pílula `Published` na aresta service→events.
@@ -341,7 +343,7 @@ Não mudar textos nem linhas destacadas, salvo se uma mensagem contradisser a na
 
 - [ ] **Step 1:** Editar e rodar `npm test && npm run build`. Esperado: PASS.
 - [ ] **Step 2:** Percorrer `/pt/observer/` e `/en/observer/` com Próximo e com ▶, conferindo que cada pacote vai na direção certa.
-- [ ] **Step 3:** Commit `content: observer messages`
+- [ ] **Step 3:** Commit `content: observer messages and stage aspect`
 
 ---
 

@@ -68,6 +68,7 @@ O diferencial em relação a Refactoring.Guru, patterns.dev etc. é a aba **"No 
   - **Coluna da direita**: a narração em cima, na altura do conteúdo. As abas e o código ocupam **todo o resto da altura**, com rolagem interna, e a linha destacada é rolada para a vista.
   - Título e resumo da página ficam numa faixa compacta acima do palco. O texto livre (quando usar, prós e contras, onde aparece) vem depois, ao rolar a página.
   - Abaixo de 760px, o palco empilha e cada parte fica com a altura do próprio conteúdo.
+  - A largura da coluna do diagrama vem da proporção do diagrama, entre 45% e 70% da largura. Para isso fechar sem sobras, todo diagrama tem proporção `w/h` entre 1,2 e 1,6, e o validador garante isso.
 - Mockup de referência: `docs/superpowers/mockups/layout-passo-a-passo.html`, card C.
 
 ## 5. Abordagens consideradas
