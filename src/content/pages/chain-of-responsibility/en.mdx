@@ -17,7 +17,7 @@ Reach for it when a request has to go through several independent checks or prep
 
 In my tutoring management system, the chain is Spring Security's. `SecurityConfig` puts `JwtAuthenticationFilter` before `UsernamePasswordAuthenticationFilter` (`SecurityConfig.java:38`), and the access rule lives in a link further down: only `POST /auth/login` is public, everything else requires authentication (`SecurityConfig.java:35-36`). Each filter does one thing, and none of them needs to know which others exist.
 
-I wouldn't use it when there's a single step, or when the steps depend on each other so much that one makes no sense without the previous one's result. Then the chain spreads across several classes a sequence that would fit in one method.
+I wouldn't use it when there's a single step, or when the steps depend on each other so much that one makes no sense without the previous one's result. Then the chain scatters across several classes what would fit in a single method.
 
 ## Pass it on or cut it short
 

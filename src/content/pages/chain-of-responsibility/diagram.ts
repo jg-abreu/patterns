@@ -105,7 +105,7 @@ const story: Diagram = {
 		{
 			title: L('Portão B, 40 mil pessoas', 'Gate B, 40,000 people'),
 			text: L(
-				'Noite de show no estádio. Antes da catraca, cada pessoa da fila precisa ter o ingresso lido e a bolsa revistada. A Marina é a próxima, com um ingresso inteira e uma mochila pequena.',
+				'Noite de show no estádio. Antes da catraca, cada pessoa da fila precisa ter o ingresso lido e a bolsa revistada. A Marina é a próxima, com um ingresso inteiro e uma mochila pequena.',
 				'Show night at the stadium. Before the turnstile, everyone in the queue has to get their ticket scanned and their bag searched. Marina is next, with a full-price ticket and a small backpack.',
 			),
 			nodes: { fan: 'active', gate: 'active' },
@@ -245,7 +245,7 @@ const project: Diagram = {
 		{
 			id: 'assistantFilter',
 			label: L('AssistantRequestFilter', 'AssistantRequestFilter'),
-			sublabel: L('corpo até 16 KB', 'body up to 16 KB'),
+			sublabel: L('portfólio · corpo até 16 KB', 'portfolio · body up to 16 KB'),
 			x: 320,
 			y: 470,
 			w: 240,
@@ -255,7 +255,7 @@ const project: Diagram = {
 		{
 			id: 'assistantController',
 			label: L('AssistantController', 'AssistantController'),
-			sublabel: L('POST …/messages', 'POST …/messages'),
+			sublabel: L('portfólio · POST …/messages', 'portfolio · POST …/messages'),
 			x: 660,
 			y: 470,
 			w: 200,
@@ -299,8 +299,8 @@ const project: Diagram = {
 		{
 			title: L('doFilter passa adiante', 'doFilter passes it on'),
 			text: L(
-				'O filtro não decide se o aluno pode se inscrever. Ele fez a parte dele e chama filterChain.doFilter, que entrega a requisição ao próximo da corrente. No fim dela está o AuthorizationFilter, que aplica a regra anyRequest().authenticated() do SecurityConfig.',
-				'The filter does not decide whether the student may enroll. It did its part and calls filterChain.doFilter, which hands the request to the next link. At the end of the chain sits the AuthorizationFilter, which enforces the anyRequest().authenticated() rule from SecurityConfig.',
+				'O filtro não decide se o aluno pode se inscrever. Ele fez a parte dele e chama filterChain.doFilter, que entrega a requisição ao próximo da corrente. Mais adiante na corrente está o AuthorizationFilter, que aplica a regra anyRequest().authenticated() do SecurityConfig.',
+				'The filter does not decide whether the student may enroll. It did its part and calls filterChain.doFilter, which hands the request to the next link. Further down the chain sits the AuthorizationFilter, which enforces the anyRequest().authenticated() rule from SecurityConfig.',
 			),
 			nodes: { jwt: 'done', authz: 'active' },
 			edges: { request: 'static', pass: 'flow' },
@@ -327,8 +327,8 @@ const project: Diagram = {
 		{
 			title: L('Token inválido: quem barra é outro elo', 'Invalid token: another link says no'),
 			text: L(
-				'Com um token vencido ou adulterado, o TokenService lança InvalidTokenException, o filtro a engole e não autentica ninguém. Mas ele não corta a corrente: o doFilter roda do mesmo jeito. Quem barra é o AuthorizationFilter, e o Spring Security chama o entry point do SecurityConfig, que responde 401.',
-				'With an expired or tampered token, TokenService throws InvalidTokenException, the filter swallows it and authenticates no one. But it does not cut the chain: doFilter runs all the same. The AuthorizationFilter is the one that says no, and Spring Security calls the entry point from SecurityConfig, which answers 401.',
+				'Com um token vencido ou adulterado, o usuário não é encontrado, e o if não põe ninguém no SecurityContext. Mas o filtro não corta a corrente: o doFilter, fora do if, roda do mesmo jeito. Quem barra é o AuthorizationFilter, e o Spring Security chama o entry point do SecurityConfig, que responde 401.',
+				'With an expired or tampered token, no user is found, and the if puts no one in the SecurityContext. But the filter does not cut the chain: doFilter, outside the if, runs all the same. The AuthorizationFilter is the one that says no, and Spring Security calls the entry point from SecurityConfig, which answers 401.',
 			),
 			nodes: { client: 'done', jwt: 'done', authz: 'active', controller: 'dim', entry: 'active' },
 			edges: { request: 'flow', pass: 'flow', handle: 'static', deny: 'flow', unauthorized: 'flow' },
@@ -348,12 +348,15 @@ const project: Diagram = {
 		{
 			title: L('Um filtro que corta a corrente', 'A filter that cuts the chain'),
 			text: L(
-				'No meu portfólio, o AssistantRequestFilter fica na frente do assistente e decide sozinho. Corpo acima de 16 KB? Responde 413 e dá return antes do chain.doFilter, e o controller nunca vê o pedido. Ali, cortar é o trabalho do filtro; no filtro JWT, a linha do doFilter sempre roda.',
-				"In my portfolio, AssistantRequestFilter stands in front of the assistant and decides on its own. Body over 16 KB? It answers 413 and returns before chain.doFilter, so the controller never sees the request. There, cutting the chain is the filter's job; in the JWT filter, the doFilter line always runs.",
+				'No meu portfólio, o AssistantRequestFilter fica na frente do assistente e decide sozinho. Corpo acima de 16 KB? Responde 413 e dá return antes do chain.doFilter, e o controller nunca vê o pedido. Ali, cortar é o trabalho do filtro. A linha destacada ao lado é do filtro JWT, como contraste: lá o doFilter sempre roda.',
+				"In my portfolio, AssistantRequestFilter stands in front of the assistant and decides on its own. Body over 16 KB? It answers 413 and returns before chain.doFilter, so the controller never sees the request. There, cutting the chain is the filter's job. The highlighted line beside it is from the JWT filter, as a contrast: there doFilter always runs.",
 			),
 			nodes: { client: 'dim', jwt: 'dim', authz: 'dim', controller: 'dim', entry: 'dim', visitor: 'done', assistantFilter: 'active', assistantController: 'dim' },
 			edges: { request: 'static', pass: 'static', handle: 'static', deny: 'static', unauthorized: 'static', ask: 'flow', forward: 'static' },
-			labels: { assistantFilter: L('413 · sem doFilter', '413 · no doFilter'), assistantController: L('nem foi chamado', 'never called') },
+			labels: {
+				assistantFilter: L('portfólio · 413, sem doFilter', 'portfolio · 413, no doFilter'),
+				assistantController: L('portfólio · não chamado', 'portfolio · never called'),
+			},
 			messages: [msg('ask', 'corpo de 32 KB', '32 KB body', 0), msg('ask', '413', '413', 1, true)],
 			code: { mine: [9] },
 		},

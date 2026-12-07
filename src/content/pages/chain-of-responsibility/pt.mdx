@@ -17,7 +17,7 @@ Quando um pedido precisa passar por várias verificações ou preparos independe
 
 No meu sistema de monitorias, a corrente é a do Spring Security. O `SecurityConfig` coloca o `JwtAuthenticationFilter` antes do `UsernamePasswordAuthenticationFilter` (`SecurityConfig.java:38`), e a regra de acesso fica num elo mais adiante: só `POST /auth/login` é público, o resto exige autenticação (`SecurityConfig.java:35-36`). Cada filtro faz uma coisa, e nenhum precisa saber quais outros existem.
 
-Eu não usaria quando há um passo só, ou quando os passos dependem tanto uns dos outros que um não faz sentido sem o resultado do anterior. Aí a corrente esconde, em várias classes, uma sequência que caberia num método.
+Eu não usaria quando há um passo só, ou quando os passos dependem tanto uns dos outros que um não faz sentido sem o resultado do anterior. Aí a corrente espalha por várias classes o que caberia num método só.
 
 ## Passar adiante ou cortar
 
