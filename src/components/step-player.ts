@@ -25,6 +25,8 @@ const DIAGRAM_MAX = 0.7;
 /** ...and always leaves the code column at least this many rem. */
 const CODE_MIN_REM = 26;
 // preFit in StepPlayer.astro repeats fit() and these three numbers for the first paint: change both.
+/** On the stage, the narration's reserved height stops at this share of the player's height. */
+const NARRATION_MAX = 0.5;
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -396,6 +398,7 @@ function setup(root: HTMLElement) {
 	function fit() {
 		if (!stage.matches) {
 			root.style.gridTemplateColumns = '';
+			reserveNarration();
 			return;
 		}
 		const { svg, diagram } = chapters[current];
@@ -412,7 +415,54 @@ function setup(root: HTMLElement) {
 		const width = Math.max(DIAGRAM_MIN * total, Math.min((height * vbW) / vbH + padX, max));
 		const columns = `${Math.round(width)}px minmax(0, 1fr)`;
 		if (root.style.gridTemplateColumns !== columns) root.style.gridTemplateColumns = columns;
+		reserveNarration();
 	}
+
+	// Stage: the narration shares the right column with the code pane, so a step with a longer text
+	// would shrink the code and make it jump. It is kept as tall as the page's longest narration at
+	// the current width (both chapters), so the code pane holds one size through every step. That
+	// reservation stops at NARRATION_MAX of the player's height; past it, a narration scrolls inside
+	// its own box instead of squeezing the code. Measured on a hidden copy, again whenever the
+	// width, the height or the fonts change.
+	const narration = root.querySelector<HTMLElement>('[data-narration]')!;
+	const allSteps = chapters.flatMap((ch) => ch.diagram.steps);
+	let reservedKey = '';
+	function reserveNarration() {
+		if (!stage.matches) {
+			reservedKey = '';
+			narration.style.minHeight = narration.style.maxHeight = narration.style.overflowY = '';
+			return;
+		}
+		const width = narration.getBoundingClientRect().width;
+		const key = `${width}x${root.clientHeight}`;
+		if (width === 0 || key === reservedKey) return;
+		reservedKey = key;
+		const probe = narration.cloneNode(true) as HTMLElement;
+		probe.removeAttribute('data-narration');
+		probe.removeAttribute('aria-live');
+		probe.setAttribute('aria-hidden', 'true');
+		Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', boxSizing: 'border-box', width: `${width}px`, minHeight: '', maxHeight: '', overflowY: '' });
+		root.append(probe);
+		const probeTitle = probe.querySelector<HTMLElement>('[data-title]')!;
+		const probeText = probe.querySelector<HTMLElement>('[data-text]')!;
+		let tallest = 0;
+		for (const s of allSteps) {
+			probeTitle.textContent = s.title[locale];
+			probeText.textContent = s.text[locale];
+			tallest = Math.max(tallest, probe.getBoundingClientRect().height);
+		}
+		probe.remove();
+		const cap = Math.round(NARRATION_MAX * root.clientHeight);
+		narration.style.boxSizing = 'border-box';
+		narration.style.minHeight = `${Math.min(Math.ceil(tallest), cap)}px`;
+		narration.style.maxHeight = `${cap}px`;
+		narration.style.overflowY = 'auto';
+	}
+	void document.fonts?.ready.then(() => {
+		reservedKey = '';
+		fit();
+	});
+
 	const observer = new ResizeObserver(fit);
 	observer.observe(root);
 	observer.observe(controls); // the controls may wrap when the column narrows
