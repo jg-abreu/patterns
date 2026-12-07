@@ -1,0 +1,92 @@
+import type { Diagram, L10n } from './types.ts';
+
+const LANGS = ['pt', 'en'] as const;
+
+function lineCount(source: string): number {
+  if (source === '') return 0;
+  const lines = source.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines.length;
+}
+
+export function validateDiagram(d: Diagram, slug: string): string[] {
+  const errors: string[] = [];
+  const err = (msg: string) => errors.push(`${slug}: ${msg}`);
+
+  const checkL10n = (value: L10n | undefined, where: string) => {
+    for (const lang of LANGS) {
+      if (typeof value?.[lang] !== 'string' || value[lang].trim() === '') {
+        err(`${where} is missing text for "${lang}"`);
+      }
+    }
+  };
+
+  // Nodes
+  const nodeIds = new Set<string>();
+  for (const n of d.nodes) {
+    if (nodeIds.has(n.id)) err(`duplicate node id "${n.id}"`);
+    nodeIds.add(n.id);
+    checkL10n(n.label, `node "${n.id}" label`);
+  }
+
+  // Edges
+  const edgeIds = new Set<string>();
+  for (const e of d.edges) {
+    if (edgeIds.has(e.id)) err(`duplicate edge id "${e.id}"`);
+    edgeIds.add(e.id);
+    if (!nodeIds.has(e.from)) err(`edge "${e.id}" has unknown from node "${e.from}"`);
+    if (!nodeIds.has(e.to)) err(`edge "${e.id}" has unknown to node "${e.to}"`);
+    if (e.label) checkL10n(e.label, `edge "${e.id}" label`);
+  }
+
+  // Mine reference
+  const mine = d.code.mine;
+  let mineLines = 0;
+  if (mine) {
+    if (!/^[0-9a-f]{40}$/.test(mine.commit)) {
+      err(`mine commit "${mine.commit}" must be a 40-hex SHA, not a branch or short hash`);
+    }
+    const [start, end] = mine.lines;
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
+      err(`mine lines [${start}, ${end}] must be integers with 1 <= start <= end`);
+    } else {
+      mineLines = end - start + 1;
+    }
+  }
+  const theoryLines = lineCount(d.code.theory.source);
+
+  // Steps
+  if (d.steps.length === 0) err('diagram has no steps');
+  d.steps.forEach((s, i) => {
+    const at = `step ${i + 1}`;
+    checkL10n(s.title, `${at} title`);
+    checkL10n(s.text, `${at} text`);
+    for (const id of Object.keys(s.nodes ?? {})) {
+      if (!nodeIds.has(id)) err(`${at} references unknown node "${id}"`);
+    }
+    for (const id of Object.keys(s.edges ?? {})) {
+      if (!edgeIds.has(id)) err(`${at} references unknown edge "${id}"`);
+    }
+    for (const [id, label] of Object.entries(s.labels ?? {})) {
+      if (!edgeIds.has(id)) err(`${at} labels unknown edge "${id}"`);
+      checkL10n(label, `${at} label "${id}"`);
+    }
+    for (const line of s.code.theory ?? []) {
+      if (!Number.isInteger(line) || line < 1 || line > theoryLines) {
+        err(`${at} highlights theory line ${line}, but theory has ${theoryLines} lines`);
+      }
+    }
+    const mineHighlights = s.code.mine ?? [];
+    if (mineHighlights.length > 0 && !mine) {
+      err(`${at} uses code.mine but the diagram has no code.mine`);
+    } else if (mine) {
+      for (const line of mineHighlights) {
+        if (!Number.isInteger(line) || line < 1 || line > mineLines) {
+          err(`${at} highlights mine line ${line}, but mine snippet has ${mineLines} lines`);
+        }
+      }
+    }
+  });
+
+  return errors;
+}

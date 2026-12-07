@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateDiagram } from './validate.ts';
+import type { Diagram } from './types.ts';
+
+const COMMIT = 'a'.repeat(40);
+
+function fixture(): Diagram {
+  return {
+    viewBox: [400, 200],
+    nodes: [
+      { id: 'a', label: { pt: 'A', en: 'A' }, x: 0, y: 0, w: 100, h: 50 },
+      { id: 'b', label: { pt: 'B', en: 'B' }, x: 200, y: 0, w: 100, h: 50 },
+    ],
+    edges: [{ id: 'e1', from: 'a', to: 'b' }],
+    steps: [
+      {
+        title: { pt: 'Um', en: 'One' },
+        text: { pt: 'texto', en: 'text' },
+        nodes: { a: 'active' },
+        edges: { e1: 'idle' },
+        code: { theory: [1], mine: [1] },
+      },
+      {
+        title: { pt: 'Dois', en: 'Two' },
+        text: { pt: 'texto', en: 'text' },
+        nodes: { b: 'active' },
+        edges: { e1: 'flow' },
+        labels: { e1: { pt: 'x', en: 'x' } },
+        code: { theory: [5], mine: [5] },
+      },
+    ],
+    code: {
+      theory: { lang: 'java', source: 'l1\nl2\nl3\nl4\nl5\n' },
+      mine: { repo: 'portfolio', path: 'src/x.ts', commit: COMMIT, lines: [10, 14], lang: 'ts' },
+    },
+  };
+}
+
+const run = (mut: (d: Diagram) => void) => {
+  const d = fixture();
+  mut(d);
+  return validateDiagram(d, 'demo');
+};
+
+test('valid fixture has no errors', () => {
+  assert.deepEqual(validateDiagram(fixture(), 'demo'), []);
+});
+
+test('edge with unknown from node', () => {
+  const errs = run((d) => { d.edges[0].from = 'x'; });
+  assert.ok(errs.some((e) => e.startsWith('demo: ') && e.includes('edge "e1"') && e.includes('"x"')), errs.join('\n'));
+});
+
+test('step referencing unknown node', () => {
+  const errs = run((d) => { d.steps[1].nodes = { ghost: 'active' }; });
+  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('ghost')), errs.join('\n'));
+});
+
+test('step with empty en title', () => {
+  const errs = run((d) => { d.steps[0].title = { pt: 'A', en: '' }; });
+  assert.ok(errs.some((e) => e.includes('step 1') && e.includes('en')), errs.join('\n'));
+});
+
+test('theory line out of range', () => {
+  const errs = run((d) => { d.steps[0].code.theory = [6]; });
+  assert.ok(errs.some((e) => e.includes('theory line 6')), errs.join('\n'));
+});
+
+test('mine line out of range', () => {
+  const errs = run((d) => { d.steps[0].code.mine = [6]; });
+  assert.ok(errs.some((e) => e.includes('mine line 6')), errs.join('\n'));
+});
+
+test('mine used without code.mine', () => {
+  const errs = run((d) => { delete d.code.mine; });
+  assert.ok(errs.length > 0 && errs.some((e) => e.includes('mine')), errs.join('\n'));
+});
+
+test('empty steps', () => {
+  assert.ok(run((d) => { d.steps = []; }).length > 0);
+});
+
+test('duplicate node ids', () => {
+  const errs = run((d) => { d.nodes[1].id = 'a'; });
+  assert.ok(errs.some((e) => e.includes('duplicate') && e.includes('"a"')), errs.join('\n'));
+});
+
+test('commit must be 40-hex', () => {
+  const errs = run((d) => { d.code.mine!.commit = 'main'; });
+  assert.ok(errs.some((e) => e.includes('40-hex')), errs.join('\n'));
+});
+
+test('inverted lines range', () => {
+  assert.ok(run((d) => { d.code.mine!.lines = [20, 10]; }).length > 0);
+});
+
+test('accumulates multiple errors', () => {
+  const errs = run((d) => { d.edges[0].from = 'x'; d.code.mine!.commit = 'main'; d.steps[0].code.theory = [9]; });
+  assert.ok(errs.length >= 3, errs.join('\n'));
+});

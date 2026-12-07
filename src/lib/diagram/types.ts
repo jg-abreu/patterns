@@ -1,0 +1,49 @@
+export type L10n = { pt: string; en: string };
+export type NodeKind = 'class' | 'object' | 'service' | 'db' | 'queue' | 'client';
+
+export interface DiagramNode {
+  id: string;
+  label: L10n;
+  sublabel?: L10n;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind?: NodeKind;
+}
+
+export interface DiagramEdge {
+  id: string;
+  from: string;
+  to: string;
+  label?: L10n;
+  curve?: number;
+}
+
+export type NodeState = 'active' | 'done' | 'dim';
+export type EdgeState = 'idle' | 'static' | 'flow';
+
+export interface Step {
+  title: L10n;
+  text: L10n;
+  nodes?: Record<string, NodeState>;
+  edges?: Record<string, EdgeState>;
+  labels?: Record<string, L10n>;
+  code: { theory?: number[]; mine?: number[] };
+}
+
+export interface MineRef {
+  repo: string;
+  path: string;
+  commit: string;
+  lines: [number, number];
+  lang: string;
+}
+
+export interface Diagram {
+  viewBox: [number, number];
+  nodes: DiagramNode[];
+  edges: DiagramEdge[];
+  steps: Step[];
+  code: { theory: { lang: string; source: string }; mine?: MineRef };
+}
