@@ -1,0 +1,62 @@
+---
+title: Waitlist with promotion
+summary: When there is no spot, the request joins a queue with a position; when a spot opens, the first in line is confirmed and notified, and everyone left moves up one place.
+kind: system-design
+tags: [queue, capacity, concurrency]
+order: 140
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+---
+
+## When to use it
+
+When a resource has a fixed capacity, demand goes past it and people often drop out: classes, appointments, tables, tickets. Just saying "full" wastes the spot that opens later. In the story, that's the wheel that sits empty because nobody wrote down who wanted it. In my tutoring management system, it's a session with `spots` places: whoever arrives after it fills up joins the queue, and the first one moves up when someone cancels.
+
+The queue needs a fair, stable order. Here it's a number stored on each enrollment, `queue_position`, not an in-memory structure. That survives restarts and shows up in the API response, but it means the code has to keep the numbers right every time someone leaves.
+
+An enrollment's status changes (`CONFIRMED`, `WAITLISTED`, `CANCELLED`) are on the [State](/en/state/) page. This page is about the queue as a system: how a spot is counted, where the position comes from, who moves up, who gets told and what happens to the numbers.
+
+## How the code does it
+
+- **A spot is a count.** The session stores only the total, `spots`, with `CHECK (spots >= 1)` (`Session.java:21` and `36`). `enroll` counts the session's `CONFIRMED` enrollments and confirms while the count is below `spots` (`SessionService.java:107-112`). No column stores how many spots are taken.
+- **A position is a count + 1.** With no spot left and `allowsWaitlist` on, the enrollment starts as `WAITLISTED` with `queue_position = WAITLISTED + 1` (`SessionService.java:114-123`). Without a waitlist, `SessionFullException` becomes a 409 (`SessionService.java:126`, `GlobalExceptionHandler.java:71-73`). The database only requires `queue_position >= 1` (`Enrollment.java:21`).
+- **First means lowest position.** `cancelEnrollment` loads the queue with `findBySessionAndStatusOrderByQueuePositionAsc` (`SessionService.java:146`, `EnrollmentRepository.java:18`). The order comes from the position, not from the creation time.
+- **Promotion only when a confirmed student leaves.** If the cancelled enrollment was `CONFIRMED` and the queue isn't empty, the first one becomes `CONFIRMED`, the position becomes `null` and the service saves a `Notification` of type `SPOT_PROMOTED` with the text "You have been promoted from the waitlist" (`SessionService.java:148-154`). Someone leaving the queue frees no spot, so nobody is promoted.
+- **Renumbering on every cancellation.** After the promotion, a loop walks the list it loaded, skips anyone who is no longer `WAITLISTED` and writes 1, 2, 3… (`SessionService.java:156-165`). The loop runs both when a confirmed student leaves and when someone leaves the queue. The tests `shouldPromoteFirstWaitlistedWhenConfirmedEnrollmentIsCancelled` and `shouldReorderWaitlistWhenWaitlistedEnrollmentIsCancelled` cover both cases (`SessionServiceTest.java:545` and `618`).
+
+Renumbering and the count + 1 depend on each other. A new position is only right if the existing ones are exactly 1 to n. If a cancellation left a gap, the next sign-up would get a number someone already holds.
+
+## The notice is a database row
+
+`SPOT_PROMOTED` is a value of the `NotificationEventType` enum (`NotificationEventType.java:5`), and a `Notification` has a type, a message, a receiver and a timestamp (`Notification.java:22-47`). The service just calls `notificationRepository.save` inside the cancellation's transaction. That has one upside: if anything fails, the promotion and the notice roll back together.
+
+But at the pinned commit, no endpoint and no screen read the `notification` table, and no email goes out. The promoted student finds out by seeing the enrollment as `CONFIRMED`. To actually tell them, the next piece would be a sender outside the transaction that reads this table as a queue, the same shape as the [database queue with retry](/en/db-queue-retry/).
+
+## Two people at once
+
+Nothing in the code protects the queue from simultaneous requests:
+
+- `enroll` has no `@Transactional`. Each repository call runs in its own transaction, and nothing locks the session. The entity has no `@Version`, and the schema has no unique index on `enrollment`, only plain indexes on `session_id` and `student_id` (`01-schema.sql:62-68` and `80-81`).
+- **Repeated position.** Two students signing up together for a full session count the same `WAITLISTED` rows and get the same position. That's the animation's last step. The next cancellation renumbers and breaks the tie, but in an arbitrary order, since the query only sorts by `queue_position`.
+- **One spot too many.** With one spot left, both count `CONFIRMED` below `spots` and both are confirmed. The session goes over capacity, and nothing fixes it later.
+- **Double promotion.** `cancelEnrollment` is `@Transactional`, but takes no lock. If two confirmed students cancel at the same time, both transactions read the same queue and promote the same student, who gets two `SPOT_PROMOTED` rows. One spot stays free while the second in line keeps waiting, and the next sign-up takes it ahead of them.
+- The same goes for the duplicate-enrollment check (`SessionService.java:101`): two clicks from the same student can create two enrollments.
+
+Adding `@Transactional` to `enroll` on its own wouldn't fix it: at PostgreSQL's default isolation level, two transactions still count at the same time. The simplest fix would be to lock the session row (`SELECT ... FOR UPDATE`, or `@Lock(PESSIMISTIC_WRITE)` on the session lookup) at the start of both `enroll` and `cancelEnrollment`. Sign-ups and cancellations for the same session would then go one at a time, while different sessions wouldn't wait for each other. For a tutoring system with a few spots per session the odds of a race are low, but they're there.
+
+## Pros and cons
+
+**Pros**
+
+- A spot that opens isn't lost: it goes to whoever asked first, with nobody refreshing the page.
+- Only the promoted student is told. Nobody races for the same spot.
+- Counting instead of keeping a counter avoids a number that can drift away from the enrollments.
+- The position is part of the enrollment, so the API returns it ready (`EnrollmentResponse.java:9`), with nothing to compute.
+
+**Cons**
+
+- Storing the position means rewriting the whole queue each time someone leaves. With queues of thousands, sorting by creation time and computing the position on read would be cheaper.
+- Count-then-write is a race unless something locks the session. Today, nothing does.
+- The notice sits in the database with nobody to deliver it.
+- Promotion is automatic: the promoted student doesn't confirm they still want the spot, and someone who quietly gave up takes the place.

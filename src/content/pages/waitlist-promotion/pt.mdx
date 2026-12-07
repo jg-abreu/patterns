@@ -1,0 +1,62 @@
+---
+title: Lista de espera com promoção
+summary: Quando não há vaga, o pedido entra numa fila com posição; quando uma vaga abre, o primeiro da fila é confirmado e avisado, e quem ficou sobe uma posição.
+kind: system-design
+tags: [fila, capacidade, concorrência]
+order: 140
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+---
+
+## Quando usar
+
+Quando um recurso tem capacidade fixa, a procura passa dela e as desistências são comuns: turmas, consultas, mesas, ingressos. Dizer só "lotado" desperdiça a vaga que abre depois. Na história, é o torno que fica vazio porque ninguém anotou quem queria. No meu sistema de monitorias, é a sessão com `spots` vagas: quem chega depois de lotar entra na fila, e o primeiro sobe quando alguém cancela.
+
+A fila precisa de uma ordem justa e estável. Aqui ela é um número guardado em cada matrícula, `queue_position`, e não uma estrutura em memória. Isso sobrevive a reinício e aparece na resposta da API, mas obriga o código a manter os números certos a cada saída.
+
+As mudanças de status de uma matrícula (`CONFIRMED`, `WAITLISTED`, `CANCELLED`) estão na página [State](/pt/state/). Esta página trata da fila como sistema: como a vaga é contada, como a posição nasce, quem sobe, quem é avisado e o que acontece com os números.
+
+## Como está no código
+
+- **Vaga é contagem.** A sessão guarda só o total, `spots`, com `CHECK (spots >= 1)` (`Session.java:21` e `36`). `enroll` conta as matrículas `CONFIRMED` da sessão e confirma se a conta está abaixo de `spots` (`SessionService.java:107-112`). Nenhuma coluna guarda quantas vagas estão ocupadas.
+- **Posição é contagem + 1.** Sem vaga e com `allowsWaitlist`, a matrícula nasce `WAITLISTED` com `queue_position = WAITLISTED + 1` (`SessionService.java:114-123`). Sem fila, `SessionFullException` vira 409 (`SessionService.java:126`, `GlobalExceptionHandler.java:71-73`). O banco só exige `queue_position >= 1` (`Enrollment.java:21`).
+- **O primeiro é o de menor posição.** `cancelEnrollment` lê a fila com `findBySessionAndStatusOrderByQueuePositionAsc` (`SessionService.java:146`, `EnrollmentRepository.java:18`). A ordem vem da posição, não da data de criação.
+- **Promoção só quando sai um confirmado.** Se a matrícula cancelada era `CONFIRMED` e a fila não está vazia, o primeiro vira `CONFIRMED`, a posição vira `null` e o service salva uma `Notification` do tipo `SPOT_PROMOTED` com o texto "You have been promoted from the waitlist" (`SessionService.java:148-154`). Quem sai da fila não libera vaga, então não promove ninguém.
+- **Renumeração a cada cancelamento.** Depois da promoção, um laço passa pela lista lida, pula quem já não é `WAITLISTED` e grava 1, 2, 3… (`SessionService.java:156-165`). O laço roda tanto quando sai um confirmado quanto quando sai alguém da fila. Os testes `shouldPromoteFirstWaitlistedWhenConfirmedEnrollmentIsCancelled` e `shouldReorderWaitlistWhenWaitlistedEnrollmentIsCancelled` cobrem os dois casos (`SessionServiceTest.java:545` e `618`).
+
+A renumeração e a conta + 1 dependem uma da outra. A posição nova só é certa se as posições existentes forem exatamente 1 até n. Se um cancelamento deixasse um buraco, a próxima inscrição pegaria um número que já tem dono.
+
+## O aviso é uma linha no banco
+
+`SPOT_PROMOTED` é um valor do enum `NotificationEventType` (`NotificationEventType.java:5`), e a `Notification` tem tipo, mensagem, destinatário e data (`Notification.java:22-47`). O service só faz `notificationRepository.save` dentro da mesma transação do cancelamento. Isso tem uma vantagem: se algo falhar, a promoção e o aviso voltam juntos.
+
+Mas, no commit fixado, nenhum endpoint e nenhuma tela leem a tabela `notification`, e não sai e-mail. O aluno promovido descobre ao ver a matrícula como `CONFIRMED`. Para avisar de verdade, a próxima peça seria um envio fora da transação, lendo essa tabela como fila, no mesmo formato da [fila no banco com retry](/pt/db-queue-retry/).
+
+## Duas pessoas ao mesmo tempo
+
+Nada no código protege a fila de pedidos simultâneos:
+
+- `enroll` não tem `@Transactional`. Cada chamada ao repositório roda na sua própria transação, e nada trava a sessão. A entidade não tem `@Version`, e o esquema não tem índice único em `enrollment`, só índices comuns em `session_id` e `student_id` (`01-schema.sql:62-68` e `80-81`).
+- **Posição repetida.** Dois alunos que se inscrevem juntos numa sessão cheia contam os mesmos `WAITLISTED` e ganham a mesma posição. É o último passo da animação. O próximo cancelamento renumera e desfaz o empate, mas em ordem arbitrária, porque a consulta só ordena por `queue_position`.
+- **Vaga a mais.** Com uma vaga sobrando, os dois contam `CONFIRMED` abaixo de `spots` e os dois são confirmados. A sessão passa da capacidade, e nada corrige isso depois.
+- **Promoção dupla.** `cancelEnrollment` é `@Transactional`, mas sem trava. Se dois confirmados cancelam ao mesmo tempo, as duas transações leem a mesma fila e promovem o mesmo aluno, que recebe dois `SPOT_PROMOTED`. Uma vaga fica livre enquanto o segundo da fila continua esperando, e a próxima inscrição a pega na frente dele.
+- O mesmo vale para a checagem de inscrição repetida (`SessionService.java:101`): dois cliques do mesmo aluno podem criar duas matrículas.
+
+Pôr `@Transactional` no `enroll` sozinho não resolve: no nível de isolamento padrão do PostgreSQL, duas transações ainda contam ao mesmo tempo. A correção mais simples seria travar a linha da sessão (`SELECT ... FOR UPDATE`, ou `@Lock(PESSIMISTIC_WRITE)` na busca da sessão) no início de `enroll` e de `cancelEnrollment`. Assim, inscrições e cancelamentos da mesma sessão passam um de cada vez, e sessões diferentes não esperam umas pelas outras. Para um sistema de monitorias com poucas vagas por sessão, a chance de corrida é baixa, mas ela existe.
+
+## Prós e contras
+
+**Prós**
+
+- A vaga que abre não se perde: vai para quem pediu primeiro, sem ninguém precisar ficar atualizando a página.
+- Só o promovido é avisado. Ninguém corre atrás da mesma vaga.
+- Contar em vez de guardar um contador evita um número que pode divergir das matrículas.
+- A posição é um dado da matrícula, então a API a devolve pronta (`EnrollmentResponse.java:9`), sem calcular nada.
+
+**Contras**
+
+- Guardar a posição obriga a reescrever a fila inteira a cada saída. Com filas de milhares, ordenar por data de criação e calcular a posição na leitura sairia mais barato.
+- Contar e depois gravar é uma corrida, se nada travar a sessão. Hoje, nada trava.
+- O aviso fica no banco sem ninguém para entregar.
+- A promoção é automática: o aluno promovido não confirma se ainda quer a vaga, e quem desistiu em silêncio ocupa o lugar.
