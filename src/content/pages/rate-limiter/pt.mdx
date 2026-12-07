@@ -1,0 +1,48 @@
+---
+title: Rate limiter
+summary: Conta os pedidos de cada cliente numa janela de tempo e recusa o excesso antes que ele chegue ao que é caro.
+kind: system-design
+tags: [proteção, spring, http]
+order: 110
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## Quando usar
+
+Quando um recurso é compartilhado e alguém pode gastá-lo sozinho. Na história, é a impressora da biblioteca. No meu portfólio, é o assistente: cada pergunta vira uma chamada a um modelo de IA que custa dinheiro, e o endpoint é público. Sem limite, um script em loop consome a cota do mês numa tarde.
+
+O limitador fica num filtro, antes do controller. Um pedido recusado não lê o corpo, não passa pela validação e não chega ao `AssistantService`. A resposta é um `429 Too Many Requests` com `Retry-After`, para o cliente saber quanto esperar.
+
+Os valores padrão são 10 pedidos por cliente, 100 no total e no máximo 4096 clientes, numa janela de 60 segundos. Os números pequenos do desenho são só para caberem nele. Tudo vem de `AssistantRateLimitProperties`, então dá para mudar sem mexer no código.
+
+## Três limites, não um
+
+- **Por cliente** (`requestsPerWindow`): ninguém monopoliza o assistente.
+- **Global** (`globalRequestsPerWindow`): protege a conta quando muitos endereços diferentes chegam juntos, que é justamente o caso em que o limite por cliente não ajuda.
+- **Teto de clientes** (`maxClients`): o mapa de contagens guarda um registro por endereço. Sem teto, quem troca de IP a cada pedido faz o mapa crescer até a janela virar.
+
+## Janela fixa, deslizante ou token bucket
+
+**Janela fixa**, a que eu uso, conta por intervalo fechado (de 0 a 60 s, de 60 a 120 s) e zera quando o intervalo muda. É a mais simples: um número por cliente e uma comparação. O defeito conhecido é a borda: um cliente pode gastar o limite inteiro no fim de uma janela e de novo no começo da próxima, e passar o dobro em poucos segundos.
+
+**Janela deslizante** olha sempre os últimos 60 segundos a partir de agora. Resolve a borda, mas precisa guardar o horário de cada pedido (ou aproximar com as contagens de duas janelas vizinhas, ponderadas).
+
+**Token bucket** dá a cada cliente um balde que se enche aos poucos, e cada pedido gasta uma ficha. Permite rajadas curtas até o tamanho do balde e mantém a média sob controle. É o que eu escolheria se o tráfego legítimo viesse em rajadas.
+
+Para um assistente com tráfego baixo, a borda da janela fixa custa no máximo o dobro de um limite que já é pequeno. Não compensou a complexidade das outras duas.
+
+## Prós e contras
+
+**Prós**
+
+- O pedido recusado sai barato: nada de corpo lido, nada de chamada ao modelo.
+- Não há tarefa agendada nem thread de limpeza. A janela vira quando o primeiro pedido dela chega.
+- O `Clock` é injetado no construtor, então os testes andam o tempo sem `sleep`.
+
+**Contras**
+
+- O estado mora na memória do processo. Com duas instâncias da API, cada uma teria a própria contagem, e o limite real dobraria. Aí eu levaria as contagens para o Redis.
+- O `synchronized` em `acquire` serializa todos os pedidos do assistente. Com o volume que ele tem, isso não aparece; com milhares por segundo, eu trocaria por contadores atômicos.
+- O cliente é identificado pelo endereço. Várias pessoas atrás do mesmo NAT dividem o mesmo saldo.

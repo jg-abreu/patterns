@@ -1,0 +1,48 @@
+---
+title: Rate limiter
+summary: Counts each client's requests within a time window and turns away the excess before it reaches anything expensive.
+kind: system-design
+tags: [protection, spring, http]
+order: 110
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+Reach for it when a resource is shared and one caller could burn through it alone. In the story, that's the library printer. In my portfolio, it's the assistant: every question turns into a call to an AI model that costs money, and the endpoint is public. Without a limit, one script in a loop could eat the month's budget in an afternoon.
+
+The limiter sits in a filter, ahead of the controller. A rejected request never has its body read, never gets validated and never reaches `AssistantService`. The answer is a `429 Too Many Requests` with `Retry-After`, so the client knows how long to wait.
+
+The defaults are 10 requests per client, 100 in total and at most 4096 clients, over a 60-second window. The small numbers in the drawing are only there so it fits. Everything comes from `AssistantRateLimitProperties`, so it can change without touching the code.
+
+## Three limits, not one
+
+- **Per client** (`requestsPerWindow`): nobody hogs the assistant.
+- **Global** (`globalRequestsPerWindow`): protects the bill when lots of different addresses show up at once, which is exactly when the per-client limit doesn't help.
+- **Client cap** (`maxClients`): the count map keeps one entry per address. With no cap, someone switching IPs on every request grows the map until the window turns.
+
+## Fixed window, sliding window or token bucket
+
+A **fixed window**, the one I use, counts within closed intervals (0 to 60 s, 60 to 120 s) and resets when the interval changes. It's the simplest: one number per client and one comparison. Its known flaw is the edge: a client can spend the whole limit at the end of one window and again at the start of the next, getting twice the limit through in a few seconds.
+
+A **sliding window** always looks at the last 60 seconds from now. It fixes the edge, but it has to remember when each request happened (or approximate it by weighting the counts of two neighbouring windows).
+
+A **token bucket** gives each client a bucket that slowly refills, and each request spends one token. It allows short bursts up to the bucket size while keeping the average in check. It's what I'd pick if legitimate traffic came in bursts.
+
+For a low-traffic assistant, the fixed window's edge costs at most twice a limit that is already small. The other two weren't worth the extra complexity.
+
+## Pros and cons
+
+**Pros**
+
+- A rejected request is cheap: no body read, no model call.
+- There's no scheduled job or cleanup thread. The window turns when its first request arrives.
+- The `Clock` is injected through the constructor, so tests move time forward without `sleep`.
+
+**Cons**
+
+- The state lives in the process's memory. With two API instances, each would keep its own count and the real limit would double. At that point I'd move the counts to Redis.
+- `synchronized` on `acquire` serializes every assistant request. At its traffic that doesn't show; at thousands per second I'd switch to atomic counters.
+- Clients are identified by address. Several people behind the same NAT share one allowance.
