@@ -1,0 +1,17 @@
+---
+// Static fallback for `/`: nginx answers with a 301 to /en/; this covers hosts that don't.
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta http-equiv="refresh" content="0; url=/en/" />
+		<link rel="canonical" href="/en/" />
+		<meta name="robots" content="noindex" />
+		<title>patterns</title>
+	</head>
+	<body>
+		<p><a href="/en/">Continue to /en/</a></p>
+	</body>
+</html>

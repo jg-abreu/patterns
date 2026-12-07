@@ -1,0 +1,24 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { en, localePath, locales, t, type Locale } from './i18n.ts';
+
+test('localePath builds locale-prefixed paths with a trailing slash', () => {
+	assert.equal(localePath('pt', 'observer'), '/pt/observer/');
+	assert.equal(localePath('en'), '/en/');
+});
+
+test('stepOf keeps its placeholders in both languages', () => {
+	for (const locale of locales) {
+		assert.match(t(locale, 'stepOf'), /\{n\}/);
+		assert.match(t(locale, 'stepOf'), /\{total\}/);
+	}
+});
+
+test('every UI key exists and is non-empty in both languages', () => {
+	for (const locale of locales as Locale[]) {
+		for (const key of Object.keys(en)) {
+			const value = t(locale, key as keyof typeof en);
+			assert.ok(typeof value === 'string' && value.length > 0, `${locale}.${key} is missing`);
+		}
+	}
+});

@@ -1,0 +1,57 @@
+export type Locale = 'en' | 'pt';
+export const locales: Locale[] = ['en', 'pt'];
+export const defaultLocale: Locale = 'en';
+
+export const localeTags: Record<Locale, string> = { en: 'en-US', pt: 'pt-BR' };
+export const localeNames: Record<Locale, string> = { en: 'English', pt: 'Português' };
+
+export const en = {
+	prev: 'Previous',
+	next: 'Next',
+	stepOf: 'step {n} of {total}',
+	tabTheory: 'Theory',
+	tabMine: 'In my project',
+	viewOnGitHub: 'View on GitHub',
+	whereItAppears: 'Where it appears',
+	designPatterns: 'Design patterns',
+	systemDesign: 'System design',
+	siteDescription: 'Design patterns explained with step-by-step animated diagrams.',
+	skipToContent: 'Skip to content',
+	language: 'Language',
+	theme: 'Switch theme',
+	byAuthor: 'by João Abreu',
+} as const;
+
+export type UiKey = keyof typeof en;
+
+const pt: Record<UiKey, string> = {
+	prev: 'Anterior',
+	next: 'Próximo',
+	stepOf: 'passo {n} de {total}',
+	tabTheory: 'Teoria',
+	tabMine: 'No meu projeto',
+	viewOnGitHub: 'Ver no GitHub',
+	whereItAppears: 'Onde aparece',
+	designPatterns: 'Padrões de projeto',
+	systemDesign: 'Design de sistemas',
+	siteDescription: 'Padrões de projeto explicados com diagramas animados, passo a passo.',
+	skipToContent: 'Pular para o conteúdo',
+	language: 'Idioma',
+	theme: 'Trocar tema',
+	byAuthor: 'por João Abreu',
+};
+
+const dictionaries: Record<Locale, Record<UiKey, string>> = { en, pt };
+
+export function t(locale: Locale, key: UiKey): string {
+	return dictionaries[locale][key];
+}
+
+export function isLocale(value: unknown): value is Locale {
+	return value === 'en' || value === 'pt';
+}
+
+/** `/en/`, or `/pt/observer/` when a slug is given. */
+export function localePath(locale: Locale, slug?: string): string {
+	return slug ? `/${locale}/${slug}/` : `/${locale}/`;
+}

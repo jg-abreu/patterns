@@ -1,0 +1,17 @@
+---
+import Base from '../../layouts/Base.astro';
+import { isLocale, locales, t } from '../../lib/i18n.ts';
+
+export function getStaticPaths() {
+	return locales.map((locale) => ({ params: { locale } }));
+}
+
+const { locale } = Astro.params;
+if (!isLocale(locale)) throw new Error(`Unknown locale: ${locale}`);
+---
+
+<Base locale={locale} title="patterns" description={t(locale, 'siteDescription')}>
+	<main id="main" class="page">
+		<h1>{t(locale, 'designPatterns')}</h1>
+	</main>
+</Base>
