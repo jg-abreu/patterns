@@ -22,6 +22,12 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
     }
   };
 
+  // Stage aspect (ruling R10): the full-screen stage sizes the diagram column from w/h; outside
+  // this range the SVG leaves blank space above and below it (or gets too narrow).
+  const [vbW, vbH] = d.viewBox;
+  const aspect = vbW / vbH;
+  if (!(aspect >= 1.2 && aspect <= 1.6)) err(`viewBox aspect ${aspect.toFixed(2)} outside 1.2–1.6`);
+
   // Nodes
   const nodeIds = new Set<string>();
   for (const n of d.nodes) {

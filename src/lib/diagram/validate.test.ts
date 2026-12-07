@@ -7,7 +7,7 @@ const COMMIT = 'a'.repeat(40);
 
 function fixture(): Diagram {
   return {
-    viewBox: [400, 200],
+    viewBox: [400, 300],
     nodes: [
       { id: 'a', label: { pt: 'A', en: 'A' }, x: 0, y: 0, w: 100, h: 50 },
       { id: 'b', label: { pt: 'B', en: 'B' }, x: 200, y: 0, w: 100, h: 50 },
@@ -183,4 +183,13 @@ test('two visible tokens sharing a slot', () => {
   });
   assert.ok(errs.some((e) => e.includes('step 2') && e.includes('node "a"') && e.includes('slot 1')), errs.join('\n'));
   assert.ok(!errs.some((e) => e.includes('step 1 node')), errs.join('\n'));
+});
+
+test('viewBox aspect outside 1.2–1.6', () => {
+  const flat = run((d) => { d.viewBox = [600, 280]; });
+  assert.ok(flat.includes('demo: viewBox aspect 2.14 outside 1.2–1.6'), flat.join('\n'));
+  assert.deepEqual(run((d) => { d.viewBox = [600, 400]; }), []);
+  assert.deepEqual(run((d) => { d.viewBox = [600, 500]; }), []);
+  const tall = run((d) => { d.viewBox = [400, 400]; });
+  assert.ok(tall.includes('demo: viewBox aspect 1.00 outside 1.2–1.6'), tall.join('\n'));
 });

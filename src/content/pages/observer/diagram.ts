@@ -37,7 +37,7 @@ class NotaFiscal implements Observador {
 // Mine: ProfileCardCache.java lines 32-49 (refresh, onPublished, rerender). Relative line = file line - 31:
 // 1-9 refresh() (@Scheduled on 1), 11-12 onPublished (@TransactionalEventListener on 11), 14-18 rerender().
 const diagram: Diagram = {
-	viewBox: [600, 280],
+	viewBox: [600, 400],
 	nodes: [
 		{
 			id: 'service',
@@ -46,27 +46,27 @@ const diagram: Diagram = {
 			x: 20,
 			y: 30,
 			w: 250,
-			h: 60,
+			h: 64,
 			kind: 'service',
 		},
 		{
 			id: 'events',
 			label: { pt: 'Spring events', en: 'Spring events' },
 			sublabel: { pt: 'canal', en: 'channel' },
-			x: 390,
+			x: 350,
 			y: 30,
-			w: 190,
-			h: 60,
+			w: 230,
+			h: 64,
 			kind: 'queue',
 		},
 		{
 			id: 'cache',
 			label: { pt: 'ProfileCardCache', en: 'ProfileCardCache' },
 			sublabel: { pt: 'card v1', en: 'card v1' },
-			x: 390,
-			y: 190,
-			w: 190,
-			h: 60,
+			x: 350,
+			y: 168,
+			w: 230,
+			h: 64,
 			kind: 'object',
 		},
 		{
@@ -74,9 +74,9 @@ const diagram: Diagram = {
 			label: { pt: 'Visitante', en: 'Visitor' },
 			sublabel: { pt: 'vê o card v1', en: 'sees card v1' },
 			x: 40,
-			y: 190,
-			w: 170,
-			h: 60,
+			y: 306,
+			w: 230,
+			h: 64,
 			kind: 'client',
 		},
 	],
@@ -116,6 +116,7 @@ const diagram: Diagram = {
 			},
 			nodes: { service: 'done', events: 'active' },
 			edges: { publish: 'flow', serve: 'static' },
+			messages: [{ edge: 'publish', label: { pt: 'Published', en: 'Published' } }],
 			code: { theory: [13, 16, 17] },
 		},
 		{
@@ -126,6 +127,7 @@ const diagram: Diagram = {
 			},
 			nodes: { service: 'done', events: 'done', cache: 'active' },
 			edges: { publish: 'static', deliver: 'flow', serve: 'static' },
+			messages: [{ edge: 'deliver', label: { pt: 'onPublished', en: 'onPublished' } }],
 			code: { theory: [2, 17], mine: [11, 12] },
 		},
 		{
@@ -136,6 +138,12 @@ const diagram: Diagram = {
 			},
 			nodes: { service: 'done', events: 'done', cache: 'done', visitor: 'active' },
 			edges: { publish: 'static', deliver: 'static', read: 'flow', serve: 'flow' },
+			// The read edge is drawn from the cache to the service (the cache is the caller), so the
+			// settings.get() pill goes cache -> service without `reverse`; the card leaves after it.
+			messages: [
+				{ edge: 'read', label: { pt: 'settings.get()', en: 'settings.get()' }, wave: 0 },
+				{ edge: 'serve', label: { pt: 'card v2', en: 'card v2' }, wave: 1 },
+			],
 			labels: {
 				cache: { pt: 'card v2', en: 'card v2' },
 				visitor: { pt: 'vê o card v2', en: 'sees card v2' },
