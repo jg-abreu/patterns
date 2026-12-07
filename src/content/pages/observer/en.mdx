@@ -1,0 +1,40 @@
+---
+title: Observer
+summary: An object announces that it changed, and whoever cares reacts, without the object knowing who they are.
+kind: pattern
+tags: [behavioral, spring, events]
+order: 10
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+Reach for it when a change in one place has to trigger reactions somewhere else, and the thing that changes shouldn't depend on the things that react. In the theory example, `Pedido` (an order) doesn't need to know that email, stock or invoicing exist. It just says it has been paid.
+
+My portfolio has the same shape. `ProfileCardSettingsService` owns the profile card settings, and `ProfileCardCache` holds the rendered card. If the service called the cache directly, every new reaction to a publish (clearing another cache, writing an audit entry) would end up inside `publish()`. With an event, each one is its own listener and `publish()` stays the same.
+
+I wouldn't use it when there's exactly one consumer and a direct call is obvious. An event there just hides who calls whom.
+
+## Pros and cons
+
+**Pros**
+
+- The subject doesn't depend on its observers. The service never mentions the cache; the only dependency runs from the cache to the service, when it reads the published settings.
+- You can add a new observer without touching the subject.
+- Each side can be tested on its own. The cache also has constructors that take the settings as a `Supplier`, so you can test it without the service.
+
+**Cons**
+
+- The flow is harder to follow. Reading `publish()` doesn't tell you who reacts; you have to search for whoever listens to `Published`.
+- In Spring, listeners run on the publisher's thread by default. A slow observer makes the publish slow.
+- The event only lives inside the process. With two API instances, only the one that handled the publish would hear about it, and I'd need something like Redis pub/sub or a queue.
+
+## Why `@TransactionalEventListener`
+
+`publishEvent` is called inside the `publish()` transaction. With a plain `@EventListener`, Spring would call `onPublished` right there, before the commit. `rerender()` would read settings that aren't committed yet, and if the commit then failed, the cache would be serving a card that doesn't match the database.
+
+`@TransactionalEventListener` waits for the `AFTER_COMMIT` phase (the default). If the transaction rolls back, the listener is never called. `fallbackExecution = true` makes it run as well when the event is published outside any transaction.
+
+There's a nice side effect: if `rerender()` fails after the commit, the new settings are already in the database, and the next scheduled `refresh()` renders the right card. The worst case is a stale card for up to 15 minutes.

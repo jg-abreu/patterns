@@ -1,0 +1,40 @@
+---
+title: Observer
+summary: Um objeto avisa que mudou e quem se interessa reage, sem que ele saiba quem são.
+kind: pattern
+tags: [comportamental, spring, eventos]
+order: 10
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## Quando usar
+
+Quando uma mudança em um lugar precisa disparar reações em outros, e quem muda não deveria depender de quem reage. No exemplo da teoria, o `Pedido` não precisa saber que existe e-mail, estoque ou nota fiscal: ele só avisa que foi pago.
+
+No meu portfólio, o caso é parecido. O `ProfileCardSettingsService` cuida das configurações do card de perfil e o `ProfileCardCache` guarda o card pronto. Se o service chamasse o cache direto, toda reação nova a uma publicação (limpar outro cache, registrar uma auditoria) entraria dentro de `publish()`. Com o evento, cada uma vira um listener separado e o `publish()` não muda.
+
+Eu não usaria quando só existe um interessado e a chamada direta é óbvia. Um evento ali só esconde quem chama quem.
+
+## Prós e contras
+
+**Prós**
+
+- O sujeito não depende dos observadores. O service nem menciona o cache: a dependência vai só do cache para o service, quando ele lê as configurações publicadas.
+- Dá para adicionar um observador novo sem mexer no sujeito.
+- Cada lado se testa sozinho. O cache também tem construtores que recebem as configurações como `Supplier`, então dá para testá-lo sem o service.
+
+**Contras**
+
+- O fluxo fica mais difícil de seguir. Lendo `publish()`, você não vê quem reage; precisa procurar quem escuta `Published`.
+- No Spring, os listeners rodam por padrão na mesma thread de quem publicou. Um observador lento deixa a publicação lenta.
+- O evento só existe dentro do processo. Com duas instâncias da API, só a que recebeu o publish ficaria sabendo, e aí eu precisaria de algo como Redis pub/sub ou uma fila.
+
+## Por que `@TransactionalEventListener`
+
+O `publishEvent` acontece dentro da transação de `publish()`. Com um `@EventListener` comum, o Spring chamaria `onPublished` ali mesmo, antes do commit. O `rerender()` leria as configurações ainda não confirmadas, e se o commit falhasse o cache ficaria mostrando um card que não existe no banco.
+
+O `@TransactionalEventListener` espera a fase `AFTER_COMMIT` (o padrão). Se a transação der rollback, o listener nem é chamado. O `fallbackExecution = true` faz o listener rodar também quando o evento é publicado fora de uma transação.
+
+Tem um efeito colateral bom: se o `rerender()` falhar depois do commit, o banco já tem as configurações novas, e o próximo `refresh()` agendado gera o card certo. O pior caso é o card antigo por até 15 minutos.
