@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+	<!-- The header's brand mark: "{ }" on the site's blue gradient. Rasterized by scripts/og-images.ts. -->
+	<defs>
+		<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+			<stop offset="0" stop-color="#38bdf8" />
+			<stop offset="0.55" stop-color="#2563eb" />
+			<stop offset="1" stop-color="#6366f1" />
+		</linearGradient>
+	</defs>
+	<rect width="64" height="64" rx="15" fill="url(#g)" />
+	<g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M27 15c-5.5 0-6 3-6 8v4c0 3-1.8 5-5 5 3.2 0 5 2 5 5v4c0 5 .5 8 6 8" />
+		<path d="M37 15c5.5 0 6 3 6 8v4c0 3 1.8 5 5 5-3.2 0-5 2-5 5v4c0 5-.5 8-6 8" />
+	</g>
+</svg>

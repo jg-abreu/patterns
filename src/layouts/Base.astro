@@ -1,6 +1,8 @@
 ---
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import monoLatin from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
 import { cspHash } from '../lib/csp.ts';
 import { localeNames, localePath, localeTags, locales, t, type Locale } from '../lib/i18n.ts';
 
@@ -19,6 +21,19 @@ interface Props {
 const { locale, title, description, slug, wide = false, noindex = false } = Astro.props;
 const site = Astro.site ?? new URL('https://patterns.joaoabreu.dev');
 const canonical = new URL(localePath(locale, slug), site).href;
+
+// Share image made by `npm run og` (public/og/<locale>/<slug or index>.png, committed). A page
+// without one stops the build. The URL carries the image's hash, so when it changes, LinkedIn,
+// WhatsApp and the rest see a new address instead of serving the preview they cached.
+let ogImage: string | undefined;
+if (!noindex) {
+	const ogPath = `og/${locale}/${slug ?? 'index'}.png`;
+	// From the project root: at build time this file runs from a bundled chunk, not from src/.
+	const file = `${process.cwd()}/public/${ogPath}`;
+	if (!existsSync(file)) throw new Error(`public/${ogPath} is missing: run npm run og`);
+	const version = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 10);
+	ogImage = new URL(`/${ogPath}?v=${version}`, site).href;
+}
 
 // Self-hosted fonts, Latin subset only (covers Portuguese accents).
 const latinRange =
@@ -59,9 +74,19 @@ Astro.csp?.insertScriptHash(cspHash(themeBootstrap));
 					<meta property="og:description" content={description} />
 					<meta property="og:url" content={canonical} />
 					<meta property="og:locale" content={localeTags[locale].replace('-', '_')} />
+					<meta property="og:site_name" content="patterns" />
+					<meta property="og:image" content={ogImage} />
+					<meta property="og:image:width" content="1200" />
+					<meta property="og:image:height" content="630" />
+					<meta property="og:image:alt" content={title} />
+					<meta name="twitter:card" content="summary_large_image" />
 				</>
 			)
 		}
+
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<link rel="icon" href="/favicon.ico" sizes="32x32" />
+		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
 		<link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
 		<style is:inline set:html={fontFaces} />
