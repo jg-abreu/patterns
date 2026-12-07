@@ -28,7 +28,7 @@ The production compose file has two API instances, `api` and `api-b` (`compose.p
 
 ## Why SKIP LOCKED
 
-Without it, `FOR UPDATE` would make worker B wait for A's lock to be released and then take the same row. With `SKIP LOCKED`, B ignores whatever is locked and moves to the next due row. Because the `UPDATE` claims the row and returns it (`RETURNING`) in one statement, the lock lasts only for that command. The email is sent afterwards, with no transaction open.
+Without it, `FOR UPDATE` would make worker B wait for A's lock, and once it was released the row would no longer qualify: B would come back empty-handed for that round. With `SKIP LOCKED`, B ignores whatever is locked and moves to the next due row. Because the `UPDATE` claims the row and returns it (`RETURNING`) in one statement, the lock lasts only for that command. The email is sent afterwards, with no transaction open.
 
 The lease covers what the lock doesn't: a worker that dies after claiming. The row stays in `sending`, but the query also accepts `sending` rows whose `next_attempt_at` is in the past. After 5 minutes, another worker picks it up again.
 

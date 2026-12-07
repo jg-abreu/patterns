@@ -28,7 +28,7 @@ O compose de produção tem duas instâncias da API, `api` e `api-b` (`compose.p
 
 ## Por que SKIP LOCKED
 
-Sem ele, `FOR UPDATE` faria o worker B esperar a trava do A soltar e, depois, pegar a mesma linha. Com `SKIP LOCKED`, B ignora o que está travado e vai para a próxima linha devida. Como o `UPDATE` reivindica e devolve a linha (`RETURNING`) na mesma instrução, a trava dura só esse comando. O e-mail é enviado depois, sem transação aberta.
+Sem ele, `FOR UPDATE` faria o worker B esperar a trava do A e, quando ela soltasse, a linha já não serviria mais: B voltaria sem nada naquela rodada. Com `SKIP LOCKED`, B ignora o que está travado e vai para a próxima linha devida. Como o `UPDATE` reivindica e devolve a linha (`RETURNING`) na mesma instrução, a trava dura só esse comando. O e-mail é enviado depois, sem transação aberta.
 
 O lease cobre o que a trava não cobre: um worker que cai depois de reivindicar. A linha fica em `sending`, mas a consulta aceita `sending` com `next_attempt_at` no passado. Passados 5 minutos, outro worker a retoma.
 

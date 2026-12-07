@@ -151,8 +151,8 @@ const story: Diagram = {
 		{
 			title: L('Dois mensageiros, nenhum aviso repetido', 'Two messengers, no notice sent twice'),
 			text: L(
-				'O Mensageiro roda nas máquinas A e B. Cada um pega um aviso com um UPDATE que trava a linha e a marca enviando por 5 minutos. A trava o do Léo; B chega no mesmo instante, pula a linha travada (SKIP LOCKED) e leva o da Duda.',
-				'Mensageiro runs on machines A and B. Each takes one notice with an UPDATE that locks the row and marks it enviando for 5 minutes. A locks Léo\'s; B arrives at the same instant, skips the locked row (SKIP LOCKED) and takes Duda\'s.',
+				'O Mensageiro roda nas máquinas A e B. Cada um pega um aviso com um UPDATE que trava a linha e a marca enviando por 5 minutos. A trava o do Léo; B chega no mesmo instante, pula a linha travada (SKIP LOCKED) e leva o da Duda. A Gabi espera a vez.',
+				'Mensageiro runs on machines A and B. Each takes one notice with an UPDATE that locks the row and marks it enviando for 5 minutes. A locks Léo\'s; B arrives at the same instant, skips the locked row (SKIP LOCKED) and takes Duda\'s. Gabi waits her turn.',
 			),
 			nodes: { app: 'done', gateway: 'dim', workerA: 'active', workerB: 'active', pendente: 'active', enviando: 'active' },
 			edges: { insert: 'static', claimA: 'flow', claimB: 'flow', take: 'flow' },
@@ -241,7 +241,7 @@ const project: Diagram = {
 				'O e-mail sai fora de qualquer transação longa. Só depois que o SMTP aceita, a linha vira sent com sent_at, e o UPDATE confere status = sending e o mesmo attempts da reivindicação. Se o lease já tivesse vencido e outro worker pegado a linha, essa escrita não mudaria nada.',
 				'The email goes out with no long transaction open. Only after SMTP accepts it does the row become sent with sent_at, and the UPDATE checks status = sending and the same attempts as the claim. If the lease had expired and another worker had taken the row, this write would change nothing.',
 			),
-			nodes: { workerA: 'active', workerB: 'done', pending: 'done', sending: 'active', smtp: 'active', sent: 'active' },
+			nodes: { workerA: 'active', workerB: 'active', pending: 'done', sending: 'active', smtp: 'active', sent: 'active' },
 			edges: { claimA: 'static', claimB: 'static', take: 'static', send: 'flow', ok: 'flow' },
 			messages: [msg('send', 'send(#7)', 'send(#7)', 0), msg('send', 'OK', 'OK', 1, true)],
 			tokens: { m7: { at: 'sent' } },
