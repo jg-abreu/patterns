@@ -90,8 +90,8 @@ const diagram: Diagram = {
 		{
 			title: { pt: 'O cache serve o card v1', en: 'The cache serves card v1' },
 			text: {
-				pt: 'No meu portfólio, o ProfileCardCache guarda o card de perfil já renderizado em SVG, e todo visitante recebe essa cópia. O @Scheduled refaz o card a cada 15 minutos, com dados novos do GitHub.',
-				en: 'In my portfolio, ProfileCardCache keeps the profile card already rendered as SVG, and every visitor gets that copy. A @Scheduled job rebuilds it every 15 minutes with fresh GitHub data.',
+				pt: 'No meu portfólio, o ProfileCardCache guarda o card de perfil já renderizado em SVG, e todo visitante recebe essa cópia. Ele também é o observador: o Spring o registra como ouvinte do evento Published. Enquanto isso, o @Scheduled refaz o card a cada 15 minutos, com dados novos do GitHub.',
+				en: 'In my portfolio, ProfileCardCache keeps the profile card already rendered as SVG, and every visitor gets that copy. It is also the observer: Spring registers it as a listener for the Published event. Meanwhile, a @Scheduled job rebuilds the card every 15 minutes with fresh GitHub data.',
 			},
 			nodes: { cache: 'active', events: 'dim' },
 			edges: { serve: 'flow' },
@@ -100,8 +100,8 @@ const diagram: Diagram = {
 		{
 			title: { pt: 'Eu publico novas configurações', en: 'I publish new settings' },
 			text: {
-				pt: 'No admin, eu clico em publicar: publish() copia o rascunho para as configurações publicadas e salva no banco. O cache continua com o card v1, porque ninguém avisou nada a ele.',
-				en: 'In the admin panel I hit publish, and publish() copies the draft into the published settings and saves them. The cache still holds card v1, because nobody has told it anything yet.',
+				pt: 'No admin, eu clico em publicar. O publish() roda numa transação: copia o rascunho para as configurações publicadas e salva no banco. O cache continua com o card v1, porque ninguém avisou nada a ele.',
+				en: 'In the admin panel I hit publish. publish() runs in a transaction that copies the draft into the published settings and saves them. The cache still holds card v1, because nobody has told it anything yet.',
 			},
 			nodes: { service: 'active', events: 'dim' },
 			edges: { serve: 'static' },

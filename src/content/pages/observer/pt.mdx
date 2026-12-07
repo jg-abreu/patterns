@@ -23,7 +23,7 @@ Eu não usaria quando só existe um interessado e a chamada direta é óbvia. Um
 
 - O sujeito não depende dos observadores. O service nem menciona o cache: a dependência vai só do cache para o service, quando ele lê as configurações publicadas.
 - Dá para adicionar um observador novo sem mexer no sujeito.
-- Cada lado se testa sozinho. O cache também tem construtores que recebem as configurações como `Supplier`, então dá para testá-lo sem o service.
+- Cada lado se testa sozinho. O cache também tem um construtor que recebe as configurações como `Supplier`, então dá para testá-lo sem o service.
 
 **Contras**
 

@@ -23,7 +23,7 @@ I wouldn't use it when there's exactly one consumer and a direct call is obvious
 
 - The subject doesn't depend on its observers. The service never mentions the cache; the only dependency runs from the cache to the service, when it reads the published settings.
 - You can add a new observer without touching the subject.
-- Each side can be tested on its own. The cache also has constructors that take the settings as a `Supplier`, so you can test it without the service.
+- Each side can be tested on its own. The cache also has a constructor that takes the settings as a `Supplier`, so you can test it without the service.
 
 **Cons**
 
