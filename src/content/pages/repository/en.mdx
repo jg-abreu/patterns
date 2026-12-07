@@ -1,0 +1,52 @@
+---
+title: Repository
+summary: The rest of the code asks for data through methods with business names, and only the repository knows how that data is fetched and stored.
+kind: pattern
+tags: [persistence, spring data, dto]
+order: 50
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+---
+
+## When to use it
+
+Reach for it when more than one part of the system needs the same data and you don't want each of them to know about tables, columns and SQL. In the story, the front desk and the reminder ask the same question: "which pets have a vaccine due by Friday?". With Repository, that question becomes the `vacinaVencendoAte` method, and the rule that hides transferred pets is written in one place.
+
+A repository speaks the domain's language: it takes and returns objects (`Pet`, `Enrollment`), not rows. The caller can't tell whether the answer came from a `SELECT`, a cache or an in-memory list in a test.
+
+## How I did it
+
+In my tutoring management system, `EnrollmentRepository` is an interface that extends `JpaRepository<Enrollment, UUID>` and declares six methods, with no implementation and no `@Query` (`EnrollmentRepository.java:12-24`). Spring Data builds the implementation at startup and derives each query from the method name.
+
+`SessionService` is its only user:
+
+- `enroll` checks whether the student is already enrolled with `existsBySessionAndStudentAndStatusIn` and counts spots with `countBySessionAndStatus` (`SessionService.java:101`, `107` and `115`).
+- `cancelEnrollment` loads the queue with `findBySessionAndStatusOrderByQueuePositionAsc` (`SessionService.java:146`).
+- `listSessionEnrollments` and `listUserEnrollments` use `findBySession` and `findByStudentOrderByCreatedAtDesc` (`SessionService.java:183` and `190`).
+- When a session is cancelled, `cancelActiveEnrollments` fetches the active enrollments with `findBySessionAndStatusIn` (`SessionService.java:206`).
+
+`findById`, `save` and `saveAll` come ready-made from `JpaRepository`. In `SessionServiceTest`, the repository is a Mockito `@Mock` (`SessionServiceTest.java:69-70`), and each test answers by name, as in `when(enrollmentRepository.findByStudentOrderByCreatedAtDesc(student))` (`SessionServiceTest.java:787`). None of the service tests starts a database.
+
+## What about the DTO?
+
+The repository returns entities, and the entity never leaves through the API. The controllers convert each `Enrollment` with `EnrollmentResponse::from` (`EnrollmentController.java:22` and `27`, `SessionController.java:37` and `54`). `EnrollmentResponse` is a record with a static `from` method that copies the fields and calls `SessionResponse.from` and `UserSummary.from` for the nested parts (`EnrollmentResponse.java:9-16`). There is no mapping library.
+
+`UserSummary` only has `id` and `email` (`UserSummary.java:7`). That is why the `User`'s `passwordHash` never shows up in the JSON, and `ResponseBodyControllerTest` checks that it and other internal fields stay out (`ResponseBodyControllerTest.java:54`).
+
+The conversion happens in the controller, after the service method has returned. It works because `Enrollment`'s `@ManyToOne` fields declare no `fetch`, so they are loaded along with it (`Enrollment.java:37` and `41`). If one of them became `LAZY`, `from` would depend on the Hibernate session still being open.
+
+## Pros and cons
+
+**Pros**
+
+- A query's rule lives in one place. Changing the filter or the sort order doesn't spread edits across the code, and nobody is left with a stale copy, like the reminder in the story.
+- The service reads like the business: "this student's enrollments, newest first", not a `SELECT`.
+- Testing gets easy. An interface can be swapped for a mock or an in-memory version.
+- With Spring Data, a wrong name (a property the entity doesn't have) fails when the application starts, not on the first request.
+
+**Cons**
+
+- Derived names grow fast. `findBySessionAndStatusOrderByQueuePositionAsc` is still readable; add one or two more criteria and a `@Query` with the JPQL spelled out is clearer.
+- The repository hides the SQL, and its cost along with it. A call that looks cheap can pull in several tables because of eagerly loaded relationships.
+- A mocked repository doesn't test the query itself. If a derived name produces a different filter than you meant, `SessionServiceTest` won't catch it; that takes a test against a real database.

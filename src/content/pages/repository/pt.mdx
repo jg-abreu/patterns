@@ -1,0 +1,52 @@
+---
+title: Repository
+summary: O resto do código pede dados por métodos com nome de negócio, e só o repositório sabe como eles são buscados e guardados.
+kind: pattern
+tags: [persistência, spring data, dto]
+order: 50
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+---
+
+## Quando usar
+
+Quando mais de uma parte do sistema precisa dos mesmos dados e você não quer que cada uma saiba de tabela, coluna e SQL. Na história, a recepção e o lembrete fazem a mesma pergunta, "quais pets têm vacina vencendo até sexta?". Com o Repository, essa pergunta vira o método `vacinaVencendoAte`, e a regra de esconder os transferidos fica escrita num lugar só.
+
+O repositório fala a língua do domínio: recebe e devolve objetos (`Pet`, `Enrollment`), não linhas. Quem chama não sabe se a resposta veio de um `SELECT`, de um cache ou de uma lista em memória num teste.
+
+## Como eu fiz
+
+No meu sistema de monitorias, `EnrollmentRepository` é uma interface que estende `JpaRepository<Enrollment, UUID>` e declara seis métodos, sem nenhuma implementação e sem `@Query` (`EnrollmentRepository.java:12-24`). O Spring Data cria a implementação na subida e monta cada consulta a partir do nome do método.
+
+Quem usa é só o `SessionService`:
+
+- `enroll` confere se o aluno já está inscrito com `existsBySessionAndStudentAndStatusIn` e conta as vagas com `countBySessionAndStatus` (`SessionService.java:101`, `107` e `115`).
+- `cancelEnrollment` busca a fila com `findBySessionAndStatusOrderByQueuePositionAsc` (`SessionService.java:146`).
+- `listSessionEnrollments` e `listUserEnrollments` usam `findBySession` e `findByStudentOrderByCreatedAtDesc` (`SessionService.java:183` e `190`).
+- Quando uma sessão é cancelada, `cancelActiveEnrollments` busca as matrículas ativas com `findBySessionAndStatusIn` (`SessionService.java:206`).
+
+`findById`, `save` e `saveAll` vêm prontos de `JpaRepository`. No `SessionServiceTest`, o repositório é um `@Mock` do Mockito (`SessionServiceTest.java:69-70`), e cada teste responde por nome, como `when(enrollmentRepository.findByStudentOrderByCreatedAtDesc(student))` (`SessionServiceTest.java:787`). Nenhum teste do service sobe banco.
+
+## E o DTO?
+
+O repositório devolve entidades, e a entidade não sai pela API. Os controllers convertem cada `Enrollment` com `EnrollmentResponse::from` (`EnrollmentController.java:22` e `27`, `SessionController.java:37` e `54`). `EnrollmentResponse` é um record com um método estático `from` que copia os campos e chama `SessionResponse.from` e `UserSummary.from` para as partes aninhadas (`EnrollmentResponse.java:9-16`). Não há biblioteca de mapeamento.
+
+O `UserSummary` só tem `id` e `email` (`UserSummary.java:7`). Por isso o `passwordHash` do `User` nunca aparece no JSON, e o `ResponseBodyControllerTest` confere que esse e outros campos internos ficam de fora (`ResponseBodyControllerTest.java:54`).
+
+A conversão acontece no controller, depois que o método do service já terminou. Funciona porque os `@ManyToOne` de `Enrollment` não declaram `fetch` e por isso são carregados junto (`Enrollment.java:37` e `41`). Se algum deles virasse `LAZY`, o `from` passaria a depender de a sessão do Hibernate ainda estar aberta.
+
+## Prós e contras
+
+**Prós**
+
+- A regra de uma consulta mora num lugar. Mudar o filtro ou a ordenação não espalha edição pelo código, e ninguém fica com uma cópia antiga, como o lembrete da história.
+- O service lê como o negócio: "as matrículas deste aluno, da mais nova para a mais antiga", e não um `SELECT`.
+- Teste fica fácil. Uma interface se troca por um mock ou por uma versão em memória.
+- Com Spring Data, um nome errado (uma propriedade que não existe na entidade) falha na subida da aplicação, não na primeira requisição.
+
+**Contras**
+
+- Nomes derivados crescem rápido. `findBySessionAndStatusOrderByQueuePositionAsc` ainda dá para ler; com mais um ou dois critérios, um `@Query` com o JPQL escrito fica mais claro.
+- O repositório esconde o SQL, e com ele o custo. Uma chamada que parece barata pode trazer várias tabelas junto, por causa dos relacionamentos carregados.
+- Um mock do repositório não testa a consulta em si. Se o nome derivado gerar um filtro diferente do que você queria, o `SessionServiceTest` não pega; isso pede um teste contra um banco de verdade.
