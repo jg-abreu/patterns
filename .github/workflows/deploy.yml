@@ -1,4 +1,4 @@
-# Builds the site and copies dist/ to the server (steps for the one-time setup are in the README).
+# Builds the site and copies dist/ to the server (steps for the one-time setup are in deploy/README.md).
 # Runs on every push to main and on demand. There is no schedule: the code snippets are pinned
 # to commit SHAs, so a rebuild without a push produces the same site.
 name: Deploy
@@ -34,8 +34,7 @@ jobs:
 
       - run: npm ci
 
-      - run: npm test
-
+      # `npm run build` runs the tests first (package.json), then astro check and astro build.
       # The snippet fetcher (src/lib/snippets.ts) reads GITHUB_TOKEN when it is set. A failed fetch
       # fails the build, so the live site stays as it was.
       - run: npm run build
