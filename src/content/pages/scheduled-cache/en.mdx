@@ -1,0 +1,55 @@
+---
+title: Scheduled cache
+summary: A scheduled job fetches outside data every so often and keeps a ready copy; visitors only read that copy, revalidate it with an ETag and get a 304 when nothing changed.
+kind: system-design
+tags: [cache, http, spring]
+order: 130
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+When a page depends on an outside service that is slow, has a quota or goes down now and then, and the data can be a few minutes old. In the story, that's the surf school's sea API. In my portfolio, it's the SVG profile card: the contribution total and the latest repository come from GitHub's GraphQL API, and nobody needs that number to be up to the second.
+
+The trade is simple. Instead of every visitor causing an outside call, the number of calls depends only on the clock. And if the service goes down, the page stays up with the last good data.
+
+I wouldn't use it when the data has to be right at that moment, like a balance or stock at checkout, or when every visitor sees something different. Then there's no single copy to keep.
+
+## How the code does it
+
+- The schedule lives in the annotation itself: `@Scheduled(initialDelay = 0, fixedDelay = 900000)` (`ProfileCardCache.java:32`). It isn't a property, and it's `fixedDelay`: the next round starts 15 minutes after the previous one finishes, not on every quarter hour of the clock. `@EnableScheduling` is in `ProfileCardConfiguration.java:10`.
+- All of this only exists with `portfolio.profile-card.enabled=true` (`ProfileCardConfiguration.java:9-11`, `ProfileCardController.java:11`). The production compose file defaults it to `false` (`compose.production.yaml:59`).
+- The fetch is `GitHubProfileSource.fetch()`: a `POST` of a fixed query to `https://api.github.com/graphql` (`GitHubProfileSource.java:21-30` and `49`), with an 8-second timeout, a 64 KiB cap on the answer and checks on the login, the total and the repository (`:50`, `:55-63`).
+- The result becomes a `Snapshot(data, fetchedAt)` (`ProfileCardCache.java:35`, `63`), and `rerender()` draws the card and stores it in an `AtomicReference` (`:45-49`, `:16`). The constructor already calls `rerender()` (`:29`), so before the first fetch there's a card with "Unavailable" in place of the numbers (`ProfileCardRenderer.java:118-120`).
+- The ETag is the SHA-256 of the SVG in hex, in quotes (`ProfileCardRenderer.java:146` and `278-282`).
+- The controller reads `cache.current()`, sends `Cache-Control: public, max-age=300, s-maxage=300, must-revalidate` and the ETag, and returns a 304 with no body when `request.checkNotModified(card.etag())` is true (`ProfileCardController.java:18-26`).
+
+The same file also listens for settings being published in the admin and redraws the card right away, without waiting for the next round. That part is on the [Observer](/en/observer/) page.
+
+## Why ETag and 304
+
+`max-age=300` lets the browser use its copy for 5 minutes without asking. After that, `must-revalidate` makes it check, and the browser sends the ETag it has in `If-None-Match`. If it matches the current one, the answer is a 304 with headers only.
+
+One detail of my card: the SVG footer shows the snapshot time (`ProfileCardRenderer.java:120`). Since the ETag is the hash of the whole SVG, every fetch that succeeds produces a new ETag, even when the contributions didn't change. In practice, the 304 holds within the 15-minute window between two fetches. And also for as long as GitHub is down.
+
+## When GitHub goes down
+
+The whole of `refresh()` sits inside a `try` with `catch (Exception)` (`ProfileCardCache.java:34-39`). If `fetch()` throws, because of a timeout, a status other than 200, a missing token or invalid data, the assignment to `snapshot` never happens and `rerender()` isn't called. The old card, the ETag and the footer time stay as they were. The only thing the `catch` does is restore the interrupt flag when the exception is an `InterruptedException` (`:38`). Nothing is logged.
+
+If GitHub hasn't answered once since the application started, the card shows "Unavailable" and "GitHub data not loaded" instead of making up a number.
+
+## Pros and cons
+
+**Pros**
+
+- The visitor never waits for GitHub, and the number of calls doesn't grow with traffic.
+- If GitHub goes down, the card stays up with the last good data and its time.
+- With ETag and 304, someone who already has the card gets headers only.
+
+**Cons**
+
+- The data can be up to 15 minutes old, plus the 5 minutes of `max-age` in the browser.
+- A failure is silent: with no log, the only sign is an old time in the footer.
+- The cache lives in each process's memory. The production compose file starts two instances, `api` and `api-b` (`compose.production.yaml:29` and `95`), and each one fetches from GitHub on its own, with its own time and so its own ETag. nginx always sends a visitor to the same instance (`portfolio.conf:15-18`), but if that one fails and the request goes to the other, `If-None-Match` doesn't match and a 200 comes back. Restarting an instance loses its snapshot.
