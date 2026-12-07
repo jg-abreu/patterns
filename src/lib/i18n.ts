@@ -18,7 +18,8 @@ export const en = {
 	whereItAppears: 'Where it appears',
 	designPatterns: 'Design patterns',
 	systemDesign: 'System design',
-	siteDescription: 'Design patterns explained with step-by-step animated diagrams.',
+	siteDescription:
+		'Design patterns and system design explained with step-by-step animated diagrams: first a short story, then the same idea in the real code of my projects.',
 	indexTitle: 'Design patterns and system design',
 	notFoundTitle: 'Page not found',
 	notFoundText: 'This address does not match any page.',
@@ -44,7 +45,8 @@ const pt: Record<UiKey, string> = {
 	whereItAppears: 'Onde aparece',
 	designPatterns: 'Padrões de projeto',
 	systemDesign: 'Design de sistemas',
-	siteDescription: 'Padrões de projeto explicados com diagramas animados, passo a passo.',
+	siteDescription:
+		'Padrões de projeto e design de sistemas explicados com diagramas animados, passo a passo: primeiro uma história curta, depois a mesma ideia no código real dos meus projetos.',
 	indexTitle: 'Padrões de projeto e design de sistemas',
 	notFoundTitle: 'Página não encontrada',
 	notFoundText: 'Este endereço não corresponde a nenhuma página.',
