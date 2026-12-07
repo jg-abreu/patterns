@@ -97,14 +97,12 @@ test('inverted lines range', () => {
 
 test('step labeling an unknown id is an error', () => {
   const errs = run((d) => { d.steps[1].labels = { nope: { pt: 'x', en: 'x' } }; });
-  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('"nope"')), errs.join('
-'));
+  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('"nope"')), errs.join('\n'));
 });
 
 test('step labels keyed by an edge id is an error', () => {
   const errs = run((d) => { d.steps[1].labels = { e1: { pt: 'x', en: 'x' } }; });
-  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('labels unknown node "e1"')), errs.join('
-'));
+  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('labels unknown node "e1"')), errs.join('\n'));
 });
 
 test('accumulates multiple errors', () => {
