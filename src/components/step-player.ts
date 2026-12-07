@@ -39,6 +39,7 @@ function setup(root: HTMLElement) {
 	const nodes = [...root.querySelectorAll<SVGGElement>('[data-node]')];
 	const edges = [...root.querySelectorAll<SVGGElement>('[data-edge]')];
 	const labels = [...root.querySelectorAll<SVGTextElement>('[data-label]')];
+	const edgeLabels = [...root.querySelectorAll<SVGTextElement>('[data-edge-label]')];
 	const tabs = [...root.querySelectorAll<HTMLButtonElement>('[data-tab]')];
 	const panes = [...root.querySelectorAll<HTMLElement>('[data-pane]')];
 
@@ -49,7 +50,8 @@ function setup(root: HTMLElement) {
 		const s = computeStepState(diagram, index, locale, tab);
 		for (const el of nodes) setClass(el, NODE_CLASSES, s.nodes[el.dataset.node!] ?? 'idle');
 		for (const el of edges) setClass(el, EDGE_CLASSES, s.edges[el.dataset.edge!] ?? 'idle');
-		for (const el of labels) el.textContent = s.labels[el.dataset.label!] ?? '';
+		for (const el of labels) el.textContent = s.nodeLabels[el.dataset.label!] ?? '';
+		for (const el of edgeLabels) el.textContent = s.edgeLabels[el.dataset.edgeLabel!] ?? '';
 
 		title.textContent = s.title;
 		text.textContent = s.text;

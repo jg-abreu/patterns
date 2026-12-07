@@ -109,3 +109,56 @@ test('accumulates multiple errors', () => {
   const errs = run((d) => { d.edges[0].from = 'x'; d.code.mine!.commit = 'main'; d.steps[0].code.theory = [9]; });
   assert.ok(errs.length >= 3, errs.join('\n'));
 });
+
+const tok = (d: Diagram) => {
+  d.tokens = [{ id: 't1', label: { pt: 'Ana', en: 'Ann' } }];
+};
+
+test('message with unknown edge', () => {
+  const errs = run((d) => { d.steps[1].messages = [{ edge: 'nope' }]; });
+  assert.ok(errs.some((e) => e.includes('step 2') && e.includes('nope')), errs.join('\n'));
+});
+
+test('message wave negative or non-integer', () => {
+  for (const wave of [-1, 1.5]) {
+    const errs = run((d) => { d.steps[1].messages = [{ edge: 'e1', wave }]; });
+    assert.ok(errs.some((e) => e.includes('step 2') && e.includes('wave')), errs.join('\n'));
+  }
+});
+
+test('valid message and tokens pass', () => {
+  const errs = run((d) => {
+    tok(d);
+    d.steps[0].tokens = { t1: { at: 'a', slot: 0 } };
+    d.steps[1].tokens = { t1: null };
+    d.steps[1].messages = [{ edge: 'e1', label: { pt: 'x', en: 'x' }, wave: 2, reverse: true }];
+  });
+  assert.deepEqual(errs, []);
+});
+
+test('duplicate token id', () => {
+  const errs = run((d) => { tok(d); d.tokens!.push({ id: 't1', label: { pt: 'B', en: 'B' } }); });
+  assert.ok(errs.some((e) => e.includes('duplicate token id "t1"')), errs.join('\n'));
+});
+
+test('token label without en', () => {
+  const errs = run((d) => { d.tokens = [{ id: 't1', label: { pt: 'Ana', en: '' } }]; });
+  assert.ok(errs.some((e) => e.includes('token "t1"') && e.includes('en')), errs.join('\n'));
+});
+
+test('step positions an undeclared token', () => {
+  const errs = run((d) => { tok(d); d.steps[0].tokens = { ghost: { at: 'a' } }; });
+  assert.ok(errs.some((e) => e.includes('step 1') && e.includes('ghost')), errs.join('\n'));
+});
+
+test('token at is not a node id', () => {
+  const errs = run((d) => { tok(d); d.steps[0].tokens = { t1: { at: 'e1' } }; });
+  assert.ok(errs.some((e) => e.includes('step 1') && e.includes('"e1"')), errs.join('\n'));
+});
+
+test('token slot negative or non-integer', () => {
+  for (const slot of [-1, 0.5]) {
+    const errs = run((d) => { tok(d); d.steps[0].tokens = { t1: { at: 'a', slot } }; });
+    assert.ok(errs.some((e) => e.includes('step 1') && e.includes('slot')), errs.join('\n'));
+  }
+});

@@ -39,6 +39,14 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
     if (e.label) checkL10n(e.label, `edge "${e.id}" label`);
   }
 
+  // Tokens
+  const tokenIds = new Set<string>();
+  for (const t of d.tokens ?? []) {
+    if (tokenIds.has(t.id)) err(`duplicate token id "${t.id}"`);
+    tokenIds.add(t.id);
+    checkL10n(t.label, `token "${t.id}" label`);
+  }
+
   // Mine reference
   const mine = d.code.mine;
   let mineLines = 0;
@@ -70,6 +78,21 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
     for (const [id, label] of Object.entries(s.labels ?? {})) {
       if (!nodeIds.has(id)) err(`${at} labels unknown node "${id}"`);
       checkL10n(label, `${at} label "${id}"`);
+    }
+    (s.messages ?? []).forEach((m, j) => {
+      if (!edgeIds.has(m.edge)) err(`${at} message ${j + 1} uses unknown edge "${m.edge}"`);
+      if (m.label) checkL10n(m.label, `${at} message ${j + 1} label`);
+      if (m.wave !== undefined && (!Number.isInteger(m.wave) || m.wave < 0)) {
+        err(`${at} message ${j + 1} wave ${m.wave} must be a non-negative integer`);
+      }
+    });
+    for (const [id, place] of Object.entries(s.tokens ?? {})) {
+      if (!tokenIds.has(id)) err(`${at} positions unknown token "${id}"`);
+      if (place === null) continue;
+      if (!nodeIds.has(place.at)) err(`${at} token "${id}" is at unknown node "${place.at}"`);
+      if (place.slot !== undefined && (!Number.isInteger(place.slot) || place.slot < 0)) {
+        err(`${at} token "${id}" slot ${place.slot} must be a non-negative integer`);
+      }
     }
     for (const line of s.code.theory ?? []) {
       if (!Number.isInteger(line) || line < 1 || line > theoryLines) {

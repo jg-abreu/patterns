@@ -63,10 +63,10 @@ test('nodes and edges not mentioned in the step are idle', () => {
 
 test('labels start from the sublabel and a change persists into later steps', () => {
   const d = fixture();
-  assert.equal(computeStepState(d, 0, 'pt', 'theory').labels.subject, 'aberto');
-  assert.equal(computeStepState(d, 1, 'pt', 'theory').labels.subject, 'pago');
-  assert.equal(computeStepState(d, 2, 'pt', 'theory').labels.subject, 'pago');
-  assert.equal(computeStepState(d, 2, 'en', 'theory').labels.subject, 'paid');
+  assert.equal(computeStepState(d, 0, 'pt', 'theory').nodeLabels.subject, 'aberto');
+  assert.equal(computeStepState(d, 1, 'pt', 'theory').nodeLabels.subject, 'pago');
+  assert.equal(computeStepState(d, 2, 'pt', 'theory').nodeLabels.subject, 'pago');
+  assert.equal(computeStepState(d, 2, 'en', 'theory').nodeLabels.subject, 'paid');
 });
 
 test('lines come from the active tab, and a missing list is empty', () => {
@@ -90,4 +90,57 @@ test('text follows the locale', () => {
   const s = computeStepState(fixture(), 1, 'en', 'theory');
   assert.equal(s.title, 'Change');
   assert.equal(s.text, 'text 2');
+});
+
+function motionFixture(): Diagram {
+  const d = fixture();
+  d.tokens = [
+    { id: 't1', label: { pt: 'Ana', en: 'Ann' } },
+    { id: 't2', label: { pt: 'Bia', en: 'Bea' } },
+    { id: 't3', label: { pt: 'Caio', en: 'Cal' } },
+  ];
+  d.steps[0].tokens = { t1: { at: 'email' } };
+  d.steps[1].tokens = { t2: { at: 'stock', slot: 2 } };
+  d.steps[1].messages = [
+    { edge: 'e2', wave: 1 },
+    { edge: 'e1', label: { pt: 'oi', en: 'hi' }, reverse: true },
+    { edge: 'e2', label: { pt: 'b', en: 'b' }, wave: 1 },
+  ];
+  d.steps[2].tokens = { t1: null };
+  return d;
+}
+
+test('a token placed in step 1 stays in step 3 when not mentioned', () => {
+  const d = motionFixture();
+  d.steps[2].tokens = undefined;
+  assert.deepEqual(computeStepState(d, 0, 'pt', 'theory').tokens.t1, { at: 'email', slot: 0 });
+  assert.deepEqual(computeStepState(d, 2, 'pt', 'theory').tokens.t1, { at: 'email', slot: 0 });
+  assert.deepEqual(computeStepState(d, 2, 'pt', 'theory').tokens.t2, { at: 'stock', slot: 2 });
+});
+
+test('null hides a token and a token never mentioned is null', () => {
+  const d = motionFixture();
+  const s = computeStepState(d, 2, 'pt', 'theory');
+  assert.equal(s.tokens.t1, null);
+  assert.equal(s.tokens.t3, null);
+  assert.equal(computeStepState(d, 0, 'pt', 'theory').tokens.t2, null);
+});
+
+test('messages are only the current step, stably sorted by wave, with defaults', () => {
+  const d = motionFixture();
+  assert.deepEqual(computeStepState(d, 0, 'pt', 'theory').messages, []);
+  assert.deepEqual(computeStepState(d, 2, 'pt', 'theory').messages, []);
+  assert.deepEqual(computeStepState(d, 1, 'en', 'theory').messages, [
+    { edge: 'e1', label: 'hi', reverse: true, wave: 0 },
+    { edge: 'e2', label: '', reverse: false, wave: 1 },
+    { edge: 'e2', label: 'b', reverse: false, wave: 1 },
+  ]);
+});
+
+test('a node and an edge with the same id do not collide', () => {
+  const d = fixture();
+  d.edges.push({ id: 'subject', from: 'email', to: 'stock', label: { pt: 'aresta', en: 'edge' } });
+  const s = computeStepState(d, 1, 'pt', 'theory');
+  assert.equal(s.nodeLabels.subject, 'pago');
+  assert.equal(s.edgeLabels.subject, 'aresta');
 });

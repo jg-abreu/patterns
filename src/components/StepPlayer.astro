@@ -95,8 +95,8 @@ const total = diagram.steps.length;
 					<g class={edgeClass(e.id)} data-edge={e.id}>
 						<path d={e.d} marker-end={`url(#${uid}-arrow)`} />
 						{e.hasLabel && (
-							<text class="edge-label" x={r(e.mid.x)} y={r(e.mid.y - 6)} text-anchor="middle" data-label={e.id}>
-								{first.labels[e.id] ?? ''}
+							<text class="edge-label" x={r(e.mid.x)} y={r(e.mid.y - 6)} text-anchor="middle" data-edge-label={e.id}>
+								{first.edgeLabels[e.id] ?? ''}
 							</text>
 						)}
 					</g>
@@ -114,7 +114,7 @@ const total = diagram.steps.length;
 							</text>
 							{sub && (
 								<text class="node-sublabel" x={r(c.x)} y={r(c.y + 14)} text-anchor="middle" data-label={n.id}>
-									{first.labels[n.id] ?? ''}
+									{first.nodeLabels[n.id] ?? ''}
 								</text>
 							)}
 						</g>
