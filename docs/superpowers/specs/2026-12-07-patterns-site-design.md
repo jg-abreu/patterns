@@ -63,6 +63,11 @@ O diferencial em relação a Refactoring.Guru, patterns.dev etc. é a aba **"No 
   - **No meu projeto:** trecho real do GitHub, com link para o arquivo nas linhas certas, fixado num commit.
   - Em cada passo, as linhas daquele passo acendem na aba ativa.
 - A aba "No meu projeto" só aparece quando há exemplo real. Na v1, todas as páginas têm um.
+- **Palco em tela cheia** (adendo de 2026-12-07, pedido do João: "sem parte em branco"). O player ocupa a largura toda da janela e a altura visível abaixo do cabeçalho (`100dvh` menos o cabeçalho), sem sobrar espaço vazio em nenhuma coluna:
+  - **Coluna do diagrama** (cerca de 60%): o SVG cresce para preencher a altura e a largura disponíveis, mantendo a proporção e centralizado, com os controles colados embaixo.
+  - **Coluna da direita**: a narração em cima, na altura do conteúdo. As abas e o código ocupam **todo o resto da altura**, com rolagem interna, e a linha destacada é rolada para a vista.
+  - Título e resumo da página ficam numa faixa compacta acima do palco. O texto livre (quando usar, prós e contras, onde aparece) vem depois, ao rolar a página.
+  - Abaixo de 760px, o palco empilha e cada parte fica com a altura do próprio conteúdo.
 - Mockup de referência: `docs/superpowers/mockups/layout-passo-a-passo.html`, card C.
 
 ## 5. Abordagens consideradas

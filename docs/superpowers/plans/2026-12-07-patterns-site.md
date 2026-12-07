@@ -316,8 +316,15 @@ Spec: seção 7.8. Esta tarefa e as Tasks 6b e 6c foram acrescentadas em 2026-12
   - ▶ vai até o fim e para, e um clique pausa.
   - Com animação reduzida emulada (DevTools ou `matchMedia` falso), nada se move.
   - Sem JS, as fichas aparecem nas posições do passo 1.
+- [ ] **Step 3b: Palco em tela cheia** (spec seção 4, adendo). Em `StepPlayer.astro` e `[slug].astro`:
+  - Largura total da janela e altura `calc(100dvh - <altura do cabeçalho>)`, com grid em duas colunas (diagrama de cerca de 60%).
+  - O SVG preenche a coluna (`width:100%; height:100%`, `preserveAspectRatio="xMidYMid meet"`), com os controles embaixo.
+  - Na coluna da direita, a narração fica em `auto` e o código em `1fr` com `overflow:auto`.
+  - Título e resumo numa faixa compacta acima do palco, e o MDX depois.
+  - Conferir em 1366×768, 1920×1080 e 2560×1440: nenhuma faixa vazia sob o diagrama nem sob o código, e nada cortado.
+  - Abaixo de 760px, o palco empilha.
 - [ ] **Step 4: Rodar** `npm test && npm run build`. Esperado: PASS.
-- [ ] **Step 5: Commit** `feat: animated messages, live labels, moving tokens and autoplay`
+- [ ] **Step 5: Commit** `feat: animated messages, live labels, moving tokens, autoplay and full-screen stage`
 
 ---
 
