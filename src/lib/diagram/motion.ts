@@ -35,14 +35,14 @@ export function numericTween(from: string, to: string, t: number): string | null
 const TOKEN_H = 20;
 const TOKEN_GAP = 6;
 /** Space between the token row and the box's left and right edges. */
-const TOKEN_PAD = 14;
+const TOKEN_PAD = 20;
 /** Horizontal room the token's own text leaves inside the pill. */
 const TOKEN_TEXT_PAD = 8;
 const TOKEN_MAX_W = 96;
 const TOKEN_MIN_W = 24;
 /** Space between the node text and the token band, and between the band and the box bottom. */
-const TOKEN_TOP_GAP = 8;
-const TOKEN_BOTTOM_GAP = 10;
+const TOKEN_TOP_GAP = 10;
+const TOKEN_BOTTOM_GAP = 16;
 
 // Text geometry of a node, relative to the box center. StepPlayer.astro draws with these, so
 // tokens (placed from the same numbers) cannot drift onto the text.

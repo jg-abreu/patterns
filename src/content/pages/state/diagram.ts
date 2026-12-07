@@ -70,9 +70,9 @@ const state = (id: string, label: string, sub: [string, string], x: number, y: n
 	label: L(label, label),
 	sublabel: L(sub[0], sub[1]),
 	x,
-	y: y - 6, // grown 12 around the same center so tokens get room below
+	y: y - 14, // grown 28 around the same center so tokens get room below
 	w: 190,
-	h: 112,
+	h: 128,
 	kind,
 });
 

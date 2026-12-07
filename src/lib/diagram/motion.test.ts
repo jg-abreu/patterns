@@ -32,7 +32,7 @@ test('numericTween rounds when both ends are integers', () => {
 });
 
 test('tokenRect stays inside the box', () => {
-  const node: DiagramNode = { id: 'n', label: { pt: 'N', en: 'N' }, x: 100, y: 50, w: 200, h: 94 };
+  const node: DiagramNode = { id: 'n', label: { pt: 'N', en: 'N' }, x: 100, y: 50, w: 200, h: 110 };
   for (const count of [1, 3]) {
     for (let slot = 0; slot < count; slot++) {
       const r = tokenRect(node, slot, count);
@@ -42,7 +42,7 @@ test('tokenRect stays inside the box', () => {
     }
   }
   assert.equal(tokenRect(node, 0, 1).w, 96);
-  assert.equal(tokenRect(node, 0, 3).w, (200 - 28 - 12) / 3);
+  assert.equal(tokenRect(node, 0, 3).w, (200 - 40 - 12) / 3);
 });
 
 test('tokenRect slots do not overlap', () => {
@@ -69,28 +69,28 @@ test('tokenRect sits below the text, inside a 60-high box, with and without subl
       }
     }
   }
-  // Tall enough: the row sits centered between 8 below the text and 10 above the box bottom.
-  const tall: DiagramNode = { ...node, h: 120 };
+  // Tall enough: the row sits centered between 10 below the text and 16 above the box bottom.
+  const tall: DiagramNode = { ...node, h: 160 };
   for (const sub of [false, true]) {
     const r = tokenRect(tall, 0, 1, sub);
-    const above = r.y - (textBottom(tall, sub) + 8);
-    const below = tall.y + tall.h - 10 - (r.y + r.h);
+    const above = r.y - (textBottom(tall, sub) + 10);
+    const below = tall.y + tall.h - 16 - (r.y + r.h);
     assert.ok(above >= 0 && below >= 0, `inside the band sub=${sub}`);
     assert.ok(Math.abs(above - below) < 1e-9, `centered sub=${sub}`);
   }
   assert.ok(tall.h >= minTokenNodeHeight(true));
-  assert.equal(tokenRect({ ...node, h: minTokenNodeHeight(true) }, 0, 1, true).y, textBottom({ ...node, h: minTokenNodeHeight(true) }, true) + 8);
+  assert.equal(tokenRect({ ...node, h: minTokenNodeHeight(true) }, 0, 1, true).y, textBottom({ ...node, h: minTokenNodeHeight(true) }, true) + 10);
 });
 
-test('tokenRect keeps 10 below the row and 14 at the sides once the box is tall enough', () => {
+test('tokenRect keeps 16 below the row and 20 at the sides once the box is tall enough', () => {
   for (const sub of [false, true]) {
     const h = minTokenNodeHeight(sub);
     const node: DiagramNode = { id: 'n', label: { pt: 'N', en: 'N' }, x: 0, y: 0, w: 200, h };
     for (const count of [1, 3]) {
       for (let slot = 0; slot < count; slot++) {
         const r = tokenRect(node, slot, count, sub);
-        assert.ok(node.h - (r.y + r.h) >= 10 - 1e-9, `bottom gap sub=${sub}`);
-        assert.ok(r.x >= 14 - 1e-9 && 200 - (r.x + r.w) >= 14 - 1e-9, `side gap sub=${sub} count=${count}`);
+        assert.ok(node.h - (r.y + r.h) >= 16 - 1e-9, `bottom gap sub=${sub}`);
+        assert.ok(r.x >= 20 - 1e-9 && 200 - (r.x + r.w) >= 20 - 1e-9, `side gap sub=${sub} count=${count}`);
       }
     }
   }

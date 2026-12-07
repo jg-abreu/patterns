@@ -68,9 +68,9 @@ const box = (id: string, label: [string, string], sub: [string, string], x: numb
 	label: L(label[0], label[1]),
 	sublabel: L(sub[0], sub[1]),
 	x,
-	y: y - 6, // grown 12 around the same center so tokens get room below
+	y: y - 14, // grown 28 around the same center so tokens get room below
 	w,
-	h: 112,
+	h: 128,
 	kind: 'object' as const,
 });
 const TAKEN = [270, 30] as const;

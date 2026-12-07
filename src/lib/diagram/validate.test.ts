@@ -129,7 +129,7 @@ test('message wave negative or non-integer', () => {
 test('valid message and tokens pass', () => {
   const errs = run((d) => {
     tok(d);
-    d.nodes[0].h = 100;
+    d.nodes[0].h = 110;
     d.steps[0].tokens = { t1: { at: 'a', slot: 0 } };
     d.steps[1].tokens = { t1: null };
     d.steps[1].messages = [{ edge: 'e1', label: { pt: 'x', en: 'x' }, wave: 2, reverse: true }];
@@ -166,11 +166,11 @@ test('token slot negative or non-integer', () => {
 
 test('node too short for tokens', () => {
   const errs = run((d) => { tok(d); d.steps[0].tokens = { t1: { at: 'a' } }; });
-  assert.ok(errs.some((e) => e.includes('node "a" too short for tokens (min h 94)')), errs.join('\n'));
-  const ok = run((d) => { tok(d); d.nodes[0].h = 94; d.steps[0].tokens = { t1: { at: 'a' } }; });
+  assert.ok(errs.some((e) => e.includes('node "a" too short for tokens (min h 110)')), errs.join('\n'));
+  const ok = run((d) => { tok(d); d.nodes[0].h = 110; d.steps[0].tokens = { t1: { at: 'a' } }; });
   assert.deepEqual(ok, []);
-  const sub = run((d) => { tok(d); d.nodes[0].h = 100; d.nodes[0].sublabel = { pt: 'x', en: 'x' }; d.steps[0].tokens = { t1: { at: 'a' } }; });
-  assert.ok(sub.some((e) => e.includes('min h 112')), sub.join('\n'));
+  const sub = run((d) => { tok(d); d.nodes[0].h = 120; d.nodes[0].sublabel = { pt: 'x', en: 'x' }; d.steps[0].tokens = { t1: { at: 'a' } }; });
+  assert.ok(sub.some((e) => e.includes('min h 128')), sub.join('\n'));
 });
 
 test('two visible tokens sharing a slot', () => {
