@@ -1,6 +1,7 @@
 ---
 import interLatin from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import monoLatin from '@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2?url';
+import { cspHash } from '../lib/csp.ts';
 import { localeNames, localePath, localeTags, locales, t, type Locale } from '../lib/i18n.ts';
 
 interface Props {
@@ -30,6 +31,9 @@ const fontFaces = `
 // It also marks the page with html.js, so the step player's stage is laid out from the first paint
 // (StepPlayer.astro) instead of jumping from the no-JavaScript layout when its script runs.
 const themeBootstrap = `(function(){var d=document.documentElement,t=null;d.classList.add('js');try{t=localStorage.getItem('theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#ffffff':'#11141b')})();`;
+// Both are is:inline, which the Content-Security-Policy (astro.config.mjs) allows only by hash.
+Astro.csp?.insertStyleHash(cspHash(fontFaces));
+Astro.csp?.insertScriptHash(cspHash(themeBootstrap));
 ---
 
 <!doctype html>

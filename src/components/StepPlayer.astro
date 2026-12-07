@@ -12,6 +12,7 @@ import { computeStepState, type CodeTab } from '../lib/diagram/step-state.ts';
 import type { Diagram, DiagramNode, PageDiagrams } from '../lib/diagram/types.ts';
 import { t, type Locale } from '../lib/i18n.ts';
 import { fetchSnippet, githubBlobUrl } from '../lib/snippets.ts';
+import { cspHash } from '../lib/csp.ts';
 import CodePane from './CodePane.astro';
 
 interface Props {
@@ -121,6 +122,9 @@ const preFit = `(function(){var root=document.currentScript&&document.currentScr
 // .is-enhanced synchronously, so at load a player without it means the module is not coming: the
 // page drops html.js and goes back to the no-JavaScript layout (both chapters, full step lists).
 const fallback = `addEventListener('load',function(){var p=document.querySelectorAll('[data-step-player]');for(var i=0;i<p.length;i++)if(!p[i].classList.contains('is-enhanced')){document.documentElement.classList.remove('js');for(var j=0;j<p.length;j++)p[j].style.gridTemplateColumns='';return}});`;
+// Both are is:inline, which the Content-Security-Policy (astro.config.mjs) allows only by hash.
+Astro.csp?.insertScriptHash(cspHash(preFit));
+Astro.csp?.insertScriptHash(cspHash(fallback));
 ---
 
 <section

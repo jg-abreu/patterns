@@ -9,6 +9,26 @@ const site = 'https://patterns.joaoabreu.dev';
 export default defineConfig({
 	site,
 	output: 'static',
+	// Content-Security-Policy as a <meta> tag on every page, with hashes for every script and style
+	// Astro renders (the inline head, pre-fit and fallback scripts included). The site loads nothing
+	// from other origins: snippets are fetched from GitHub at build time only.
+	security: {
+		csp: {
+			directives: [
+				"default-src 'self'",
+				"base-uri 'none'",
+				"object-src 'none'",
+				"form-action 'none'",
+				"img-src 'self'",
+				"font-src 'self'",
+				"connect-src 'self'",
+			],
+			// Shiki's syntax highlighting uses inline style attributes on the code lines.
+			styleDirective: {
+				resources: ["'self'", { resource: "'unsafe-inline'", kind: 'attribute' }],
+			},
+		},
+	},
 	i18n: {
 		defaultLocale: 'en',
 		locales: ['en', 'pt'],
