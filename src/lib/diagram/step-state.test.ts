@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeStepState } from './step-state.ts';
+import { appearSteps, computeStepState } from './step-state.ts';
 import type { Diagram } from './types.ts';
 
 function fixture(): Diagram {
@@ -143,4 +143,97 @@ test('a node and an edge with the same id do not collide', () => {
   const s = computeStepState(d, 1, 'pt', 'theory');
   assert.equal(s.nodeLabels.subject, 'pago');
   assert.equal(s.edgeLabels.subject, 'aresta');
+});
+
+// Progressive reveal (spec 7.8 item 7). Four steps; ids are first cited as noted.
+function revealFixture(): Diagram {
+  const step = (n: number, extra: Partial<Diagram['steps'][number]> = {}) => ({
+    title: { pt: `P${n}`, en: `S${n}` },
+    text: { pt: 't', en: 't' },
+    code: {},
+    ...extra,
+  });
+  return {
+    viewBox: [400, 300],
+    nodes: [
+      { id: 'a', label: { pt: 'A', en: 'A' }, x: 0, y: 0, w: 100, h: 50 },
+      { id: 'b', label: { pt: 'B', en: 'B' }, x: 200, y: 0, w: 100, h: 50 },
+      { id: 'c', label: { pt: 'C', en: 'C' }, x: 0, y: 200, w: 100, h: 50 },
+      { id: 'd', label: { pt: 'D', en: 'D' }, x: 200, y: 200, w: 100, h: 50 },
+      { id: 'lonely', label: { pt: 'L', en: 'L' }, x: 300, y: 100, w: 80, h: 50 },
+    ],
+    edges: [
+      { id: 'ab', from: 'a', to: 'b' },
+      { id: 'cd', from: 'c', to: 'd' },
+      { id: 'ad', from: 'a', to: 'd' },
+    ],
+    steps: [
+      step(1, { nodes: { a: 'active' } }),
+      step(2, { messages: [{ edge: 'ab' }] }),
+      step(3, { labels: { c: { pt: 'x', en: 'x' } } }),
+      step(4),
+    ],
+    code: { theory: { lang: 'java', source: 'x\n' } },
+  };
+}
+
+test('appearSteps: a node first cited in step 3 enters at index 2', () => {
+  assert.equal(appearSteps(revealFixture()).nodes.c, 2);
+});
+
+test('appearSteps: a node joined to an edge cited in step 2 enters in step 2', () => {
+  // b is never cited itself, but the message on ab (step 2) brings it in.
+  assert.equal(appearSteps(revealFixture()).nodes.b, 1);
+  assert.equal(appearSteps(revealFixture()).edges.ab, 1);
+});
+
+test('appearSteps: an edge cited in step 2 waits for a node that only enters in step 3', () => {
+  const d = revealFixture();
+  d.nodes[1].appearAt = 3; // b
+  const a = appearSteps(d);
+  assert.equal(a.nodes.b, 2);
+  assert.equal(a.edges.ab, 2);
+});
+
+test('appearSteps: never-cited elements enter in the last step', () => {
+  const a = appearSteps(revealFixture());
+  assert.equal(a.nodes.lonely, 3);
+  assert.equal(a.edges.cd, 3);
+  assert.equal(a.edges.ad, 3);
+  assert.equal(a.nodes.d, 3);
+});
+
+test('appearSteps: appearAt (1-based) overrides the computed step', () => {
+  const d = revealFixture();
+  d.nodes[0].appearAt = 2; // a is cited in step 1
+  d.edges[1].appearAt = 3; // cd is never cited
+  d.nodes[2].appearAt = 1; // c: own override wins over its label in step 3
+  const a = appearSteps(d);
+  assert.equal(a.nodes.a, 1);
+  assert.equal(a.edges.cd, 2);
+  assert.equal(a.nodes.c, 0);
+});
+
+test('appearSteps: a token placed in a node brings it in', () => {
+  const d = revealFixture();
+  d.tokens = [{ id: 't', label: { pt: 'T', en: 'T' } }];
+  d.steps[1].tokens = { t: { at: 'lonely' } };
+  assert.equal(appearSteps(d).nodes.lonely, 1);
+});
+
+test('visible: a node first cited in step 3 is hidden in steps 1-2 and shown in 3-4', () => {
+  const d = revealFixture();
+  const seen = [0, 1, 2, 3].map((i) => computeStepState(d, i, 'pt', 'theory').visible.nodes.c);
+  assert.deepEqual(seen, [false, false, true, true]);
+  assert.equal(computeStepState(d, 0, 'pt', 'theory').visible.nodes.a, true);
+  assert.equal(computeStepState(d, 0, 'pt', 'theory').visible.edges.ab, false);
+});
+
+test('visible: the last step shows everything, even an appearAt override pointing elsewhere', () => {
+  const d = revealFixture();
+  const s = computeStepState(d, 3, 'pt', 'theory');
+  assert.ok(Object.values(s.visible.nodes).every(Boolean));
+  assert.ok(Object.values(s.visible.edges).every(Boolean));
+  assert.deepEqual(Object.keys(s.visible.nodes).sort(), ['a', 'b', 'c', 'd', 'lonely']);
+  assert.deepEqual(Object.keys(s.visible.edges).sort(), ['ab', 'ad', 'cd']);
 });

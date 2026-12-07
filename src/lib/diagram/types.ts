@@ -10,6 +10,8 @@ export interface DiagramNode {
   w: number;
   h: number;
   kind?: NodeKind;
+  /** 1-based step where the node enters, overriding the computed one (spec 7.8 item 7). */
+  appearAt?: number;
 }
 
 export interface DiagramEdge {
@@ -18,6 +20,8 @@ export interface DiagramEdge {
   to: string;
   label?: L10n;
   curve?: number;
+  /** 1-based step where the edge enters, overriding the computed one (spec 7.8 item 7). */
+  appearAt?: number;
 }
 
 export type NodeState = 'active' | 'done' | 'dim';

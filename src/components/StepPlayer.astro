@@ -1,6 +1,7 @@
 ---
 // Step-by-step diagram player (layout "C": diagram + controls on the left, narration and the
-// Theory / In-my-project code tabs on the right). The HTML is the first step, fully drawn, plus an
+// Theory / In-my-project code tabs on the right). The HTML is the first step with every node and
+// edge drawn (the script hides those that enter later, spec 7.8 item 7), plus an
 // ordered list of every step, so it reads fine without JavaScript; step-player.ts takes over in the
 // browser and hides that list.
 import { fitTokenLabel, LABEL_DY_PLAIN, LABEL_DY_WITH_SUB, SUBLABEL_DY, tokenLayout } from '../lib/diagram/motion.ts';
@@ -413,6 +414,26 @@ const total = diagram.steps.length;
 		.edge-label {
 			transition: none;
 		}
+	}
+
+	/*
+	 * Progressive reveal (spec 7.8 item 7). Only the script adds .is-hidden, so without JavaScript
+	 * the whole diagram shows. Entering nodes scale from their center (motion-player.ts sets the
+	 * inline opacity and transform); an edge being drawn keeps its arrowhead off until it arrives.
+	 */
+	.node {
+		transform-box: fill-box;
+		transform-origin: center;
+	}
+
+	.node.is-hidden,
+	.edge.is-hidden {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.edge.is-drawing path {
+		marker-end: none;
 	}
 
 	/* Tokens: items that live in a box and slide between boxes. */

@@ -225,3 +225,110 @@ export function moveTokens(tokens: Iterable<SVGGElement>, layout: Record<string,
 		} else apply();
 	}
 }
+
+/** A node that enters fades in and grows from 0.92 to 1 over this long. */
+export const NODE_ENTER_MS = 350;
+/** An edge that enters draws itself from its source to its target over this long. */
+export const EDGE_DRAW_MS = 500;
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+/** Runs `frame(eased t)` for `ms`; abort (or the end) calls `finish` once and resolves. */
+function tween(ms: number, frame: (t: number) => void, finish: () => void, signal?: AbortSignal): Promise<void> {
+	if (signal?.aborted) {
+		finish();
+		return Promise.resolve();
+	}
+	return new Promise((resolve) => {
+		let id = 0;
+		let start = 0;
+		const done = () => {
+			cancelAnimationFrame(id);
+			signal?.removeEventListener('abort', done);
+			finish();
+			resolve();
+		};
+		signal?.addEventListener('abort', done, { once: true });
+		const tick = (now: number) => {
+			if (!start) start = now;
+			const t = Math.min(1, (now - start) / ms);
+			frame(easeOut(t));
+			if (t < 1) id = requestAnimationFrame(tick);
+			else done();
+		};
+		frame(0);
+		id = requestAnimationFrame(tick);
+	});
+}
+
+/**
+ * Reveals nodes that enter the scene (spec 7.8 item 7): each one stops being `.is-hidden` and fades
+ * in while growing from 0.92 to 1. Resolves when they are all in; abort shows them at once.
+ */
+export function revealNodes(els: SVGGElement[], signal?: AbortSignal): Promise<void> {
+	// Aborted already: whoever aborted has set the visibility; touch nothing.
+	if (els.length === 0 || signal?.aborted) return Promise.resolve();
+	const set = (opacity: string, transform: string) => {
+		for (const el of els) {
+			el.style.opacity = opacity;
+			el.style.transform = transform;
+		}
+	};
+	for (const el of els) el.classList.remove('is-hidden');
+	return tween(
+		NODE_ENTER_MS,
+		(t) => set(String(t), `scale(${(0.92 + 0.08 * t).toFixed(4)})`),
+		() => set('', ''),
+		signal,
+	);
+}
+
+/**
+ * Draws edges that enter the scene from source to target with stroke-dasharray/dashoffset, their
+ * label fading in with them. The arrowhead stays hidden (`.is-drawing`) until the line reaches
+ * it. Resolves when they are all drawn; abort shows them finished at once.
+ */
+export function drawEdges(els: SVGGElement[], signal?: AbortSignal): Promise<void> {
+	// Aborted already (this runs after the nodes' entrance): a later render may own these elements
+	// now, so touch nothing.
+	if (els.length === 0 || signal?.aborted) return Promise.resolve();
+	const parts = els.map((el) => {
+		el.classList.add('is-drawing');
+		el.classList.remove('is-hidden');
+		const path = el.querySelector<SVGGeometryElement>('path');
+		const label = el.querySelector<SVGElement>('.edge-label');
+		const length = path ? path.getTotalLength() : 0;
+		// The label's resting opacity depends on the edge state (which may have just changed and
+		// be mid-transition): read it with transitions off, then fade towards it.
+		if (label) label.style.transition = 'none';
+		const target = label ? parseFloat(getComputedStyle(label).opacity) || 1 : 1;
+		if (path) {
+			path.style.animation = 'none';
+			path.style.strokeDasharray = `${length} ${length}`;
+		}
+		return { el, path, label, length, target };
+	});
+	return tween(
+		EDGE_DRAW_MS,
+		(t) => {
+			for (const p of parts) {
+				if (p.path) p.path.style.strokeDashoffset = String(p.length * (1 - t));
+				if (p.label) p.label.style.opacity = String(p.target * t);
+			}
+		},
+		() => {
+			for (const p of parts) {
+				p.el.classList.remove('is-drawing');
+				if (p.path) {
+					p.path.style.animation = '';
+					p.path.style.strokeDasharray = '';
+					p.path.style.strokeDashoffset = '';
+				}
+				if (p.label) {
+					p.label.style.opacity = '';
+					p.label.style.transition = '';
+				}
+			}
+		},
+		signal,
+	);
+}

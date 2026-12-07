@@ -58,6 +58,8 @@ const diagram: Diagram = {
 			w: 230,
 			h: 64,
 			kind: 'queue',
+			// Cited (dim) from step 1, but the channel only matters once the service publishes.
+			appearAt: 3,
 		},
 		{
 			id: 'cache',

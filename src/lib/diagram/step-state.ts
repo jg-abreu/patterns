@@ -21,6 +21,44 @@ export interface StepState {
   text: string;
   canPrev: boolean;
   canNext: boolean;
+  /** Which nodes and edges have entered the scene by this step (all of them in the last step). */
+  visible: { nodes: Record<string, boolean>; edges: Record<string, boolean> };
+}
+
+/**
+ * 0-based step where each node and edge enters (spec 7.8 item 7). An element's own step is the
+ * first step citing it (nodes, edges, labels, messages, tokens.at; never cited = the last step).
+ * A node enters at min(own, own step of any edge joined to it); an edge at max(own, both of its
+ * nodes). `appearAt` (1-based) on a node or edge replaces its computed step.
+ */
+export function appearSteps(d: Diagram): { nodes: Record<string, number>; edges: Record<string, number> } {
+  const last = d.steps.length - 1;
+  const ownNode = new Map<string, number>();
+  const ownEdge = new Map<string, number>();
+  const cite = (map: Map<string, number>, id: string, i: number) => {
+    if (!map.has(id)) map.set(id, i);
+  };
+  d.steps.forEach((s, i) => {
+    for (const id of Object.keys(s.nodes ?? {})) cite(ownNode, id, i);
+    for (const id of Object.keys(s.labels ?? {})) cite(ownNode, id, i);
+    for (const place of Object.values(s.tokens ?? {})) if (place) cite(ownNode, place.at, i);
+    for (const id of Object.keys(s.edges ?? {})) cite(ownEdge, id, i);
+    for (const m of s.messages ?? []) cite(ownEdge, m.edge, i);
+  });
+  const override = (appearAt: number | undefined) => (appearAt === undefined ? undefined : appearAt - 1);
+  const edgeBase = (e: Diagram['edges'][number]) => override(e.appearAt) ?? ownEdge.get(e.id) ?? last;
+
+  const nodes: Record<string, number> = {};
+  for (const n of d.nodes) {
+    let at = ownNode.get(n.id) ?? last;
+    for (const e of d.edges) if (e.from === n.id || e.to === n.id) at = Math.min(at, edgeBase(e));
+    nodes[n.id] = override(n.appearAt) ?? at;
+  }
+  const edges: Record<string, number> = {};
+  for (const e of d.edges) {
+    edges[e.id] = override(e.appearAt) ?? Math.max(edgeBase(e), nodes[e.from] ?? 0, nodes[e.to] ?? 0);
+  }
+  return { nodes, edges };
 }
 
 export function computeStepState(d: Diagram, index: number, locale: Locale, tab: CodeTab): StepState {
@@ -55,6 +93,12 @@ export function computeStepState(d: Diagram, index: number, locale: Locale, tab:
     .map((m) => ({ edge: m.edge, label: m.label?.[locale] ?? '', reverse: m.reverse ?? false, wave: m.wave ?? 0 }))
     .sort((x, y) => x.wave - y.wave);
 
+  const appear = appearSteps(d);
+  const shown = (at: number) => i === last || at <= i;
+  const visible = { nodes: {} as Record<string, boolean>, edges: {} as Record<string, boolean> };
+  for (const [id, at] of Object.entries(appear.nodes)) visible.nodes[id] = shown(at);
+  for (const [id, at] of Object.entries(appear.edges)) visible.edges[id] = shown(at);
+
   return {
     nodes,
     edges,
@@ -67,5 +111,6 @@ export function computeStepState(d: Diagram, index: number, locale: Locale, tab:
     text: step.text[locale],
     canPrev: i > 0,
     canNext: i < last,
+    visible,
   };
 }

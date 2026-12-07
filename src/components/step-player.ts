@@ -1,12 +1,14 @@
 // Browser side of StepPlayer.astro: keeps {index, tab, playing} per player and, on every click, key
 // or tab switch, recomputes the step with computeStepState (the same function the build used for
 // the first step) and applies it. Moving forward exactly one step (Next, →, ▶) also animates it
-// through motion-player.ts; any other move applies the final state at once.
+// through motion-player.ts; any other move applies the final state at once. Nodes and edges that
+// have not entered the scene yet (spec 7.8 item 7) get `.is-hidden` from here only: the built HTML
+// shows the whole diagram, so it reads fine without JavaScript.
 import { tokenLayout } from '../lib/diagram/motion.ts';
 import { computeStepState, type CodeTab, type StepState } from '../lib/diagram/step-state.ts';
 import type { Diagram } from '../lib/diagram/types.ts';
 import { isLocale, type Locale } from '../lib/i18n.ts';
-import { moveTokens, playMessages, pulse, tweenLabel } from './motion-player.ts';
+import { drawEdges, moveTokens, playMessages, pulse, revealNodes, tweenLabel } from './motion-player.ts';
 
 const NODE_CLASSES = ['is-active', 'is-done', 'is-dim'];
 const EDGE_CLASSES = ['is-static', 'is-flow'];
@@ -64,7 +66,7 @@ function setup(root: HTMLElement) {
 	const text = root.querySelector<HTMLElement>('[data-text]')!;
 	const dots = [...root.querySelectorAll<HTMLElement>('[data-dot]')];
 	const nodes = new Map([...root.querySelectorAll<SVGGElement>('[data-node]')].map((el) => [el.dataset.node!, el]));
-	const edges = [...root.querySelectorAll<SVGGElement>('[data-edge]')];
+	const edges = new Map([...root.querySelectorAll<SVGGElement>('[data-edge]')].map((el) => [el.dataset.edge!, el]));
 	const labels = [...root.querySelectorAll<SVGTextElement>('[data-label]')];
 	const edgeLabels = [...root.querySelectorAll<SVGTextElement>('[data-edge-label]')];
 	const tokens = [...root.querySelectorAll<SVGGElement>('[data-token]')];
@@ -78,10 +80,17 @@ function setup(root: HTMLElement) {
 	let playing = false;
 	let playRun = 0;
 
+	/** Shows exactly the nodes and edges that have entered the scene in `s`, at once. */
+	function applyVisibility(s: StepState) {
+		for (const [id, el] of nodes) el.classList.toggle('is-hidden', !s.visible.nodes[id]);
+		for (const [id, el] of edges) el.classList.toggle('is-hidden', !s.visible.edges[id]);
+	}
+
 	/**
-	 * Applies step `index`. With `animate` (and motion allowed): messages travel first, then labels
-	 * count or fade, changed nodes pulse and tokens slide. Resolves when the messages have arrived
-	 * (or at once). Any earlier animation is aborted first, which jumps it to its final state.
+	 * Applies step `index`. With `animate` (and motion allowed): entering nodes fade in, then
+	 * entering edges draw themselves, then messages travel, then labels count or fade, changed
+	 * nodes pulse and tokens slide. Resolves when the messages have arrived (or at once). Any
+	 * earlier animation is aborted first, which jumps it to its final state.
 	 */
 	function render(animate: boolean): Promise<void> {
 		motion?.abort();
@@ -93,7 +102,7 @@ function setup(root: HTMLElement) {
 		const moving = animate && before !== null && !reducedMotion.matches;
 
 		for (const [id, el] of nodes) setClass(el, NODE_CLASSES, s.nodes[id] ?? 'idle');
-		for (const el of edges) setClass(el, EDGE_CLASSES, s.edges[el.dataset.edge!] ?? 'idle');
+		for (const [id, el] of edges) setClass(el, EDGE_CLASSES, s.edges[id] ?? 'idle');
 		for (const el of edgeLabels) setText(el, s.edgeLabels[el.dataset.edgeLabel!] ?? '');
 
 		// Only real changes reach the aria-live region (a tab switch must not re-announce the step).
@@ -121,12 +130,24 @@ function setup(root: HTMLElement) {
 
 		const layout = tokenLayout(diagram, s.tokens);
 		if (!moving || !before) {
+			applyVisibility(s);
 			for (const el of labels) setText(el, s.nodeLabels[el.dataset.label!] ?? '');
 			moveTokens(tokens, layout, { animate: false });
 			return Promise.resolve();
 		}
 
-		const arrived = playMessages(root, svg, s.messages, { reduced: false, signal: ctrl.signal });
+		// Entering elements stay hidden until their turn; everything else is shown or hidden now.
+		const enteringNodes = new Set([...nodes.keys()].filter((id) => s.visible.nodes[id] && !before.visible.nodes[id]));
+		const enteringEdges = new Set([...edges.keys()].filter((id) => s.visible.edges[id] && !before.visible.edges[id]));
+		for (const [id, el] of nodes) if (!enteringNodes.has(id)) el.classList.toggle('is-hidden', !s.visible.nodes[id]);
+		for (const [id, el] of edges) if (!enteringEdges.has(id)) el.classList.toggle('is-hidden', !s.visible.edges[id]);
+		// Abort (rapid click, tab switch, pause) leaves exactly this step's visibility. Registered
+		// before the animations' own listeners, which then clear their inline styles.
+		ctrl.signal.addEventListener('abort', () => applyVisibility(s));
+
+		const arrived = revealNodes([...enteringNodes].map((id) => nodes.get(id)!), ctrl.signal)
+			.then(() => drawEdges([...enteringEdges].map((id) => edges.get(id)!), ctrl.signal))
+			.then(() => playMessages(root, svg, s.messages, { reduced: false, signal: ctrl.signal }));
 		void arrived.then(() => {
 			if (ctrl.signal.aborted) return;
 			// A node pulses when its label changes or it just became active.
@@ -139,6 +160,7 @@ function setup(root: HTMLElement) {
 				if (from !== to) changed.add(id);
 			}
 			for (const id of nodes.keys()) if (s.nodes[id] === 'active' && before.nodes[id] !== 'active') changed.add(id);
+			for (const id of enteringNodes) changed.delete(id); // its entrance already showed the change
 			for (const id of changed) pulse(nodes.get(id)!);
 			moveTokens(tokens, layout, { animate: true });
 		});

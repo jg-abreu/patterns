@@ -46,6 +46,24 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
     if (e.label) checkL10n(e.label, `edge "${e.id}" label`);
   }
 
+  // Progressive reveal: appearAt is a 1-based step, and an edge cannot enter before its nodes.
+  const appearOk = (v: number | undefined) => v === undefined || (Number.isInteger(v) && v >= 1 && v <= d.steps.length);
+  for (const n of d.nodes) {
+    if (!appearOk(n.appearAt)) err(`node "${n.id}" appearAt ${n.appearAt} must be an integer from 1 to ${d.steps.length}`);
+  }
+  const nodeAppear = new Map(d.nodes.map((n) => [n.id, n.appearAt]));
+  for (const e of d.edges) {
+    if (!appearOk(e.appearAt)) {
+      err(`edge "${e.id}" appearAt ${e.appearAt} must be an integer from 1 to ${d.steps.length}`);
+      continue;
+    }
+    if (e.appearAt === undefined) continue;
+    for (const end of [e.from, e.to]) {
+      const at = nodeAppear.get(end);
+      if (at !== undefined && e.appearAt < at) err(`edge "${e.id}" appearAt ${e.appearAt} is before its node "${end}" (appearAt ${at})`);
+    }
+  }
+
   // Tokens
   const tokenIds = new Set<string>();
   for (const t of d.tokens ?? []) {

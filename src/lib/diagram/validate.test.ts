@@ -193,3 +193,18 @@ test('viewBox aspect outside 1.2–1.6', () => {
   const tall = run((d) => { d.viewBox = [400, 400]; });
   assert.ok(tall.includes('demo: viewBox aspect 1.00 outside 1.2–1.6'), tall.join('\n'));
 });
+
+test('appearAt must be an integer between 1 and the number of steps', () => {
+  for (const bad of [0, 3, 1.5, -1]) {
+    const errs = run((d) => { d.nodes[0].appearAt = bad; });
+    assert.ok(errs.some((e) => e.includes('node "a"') && e.includes('appearAt')), `${bad}: ${errs.join('\n')}`);
+    const edgeErrs = run((d) => { d.edges[0].appearAt = bad; });
+    assert.ok(edgeErrs.some((e) => e.includes('edge "e1"') && e.includes('appearAt')), `${bad}: ${edgeErrs.join('\n')}`);
+  }
+  assert.deepEqual(run((d) => { d.nodes[0].appearAt = 2; d.edges[0].appearAt = 2; }), []);
+});
+
+test('an edge cannot appear before one of its nodes', () => {
+  const errs = run((d) => { d.nodes[1].appearAt = 2; d.edges[0].appearAt = 1; });
+  assert.ok(errs.some((e) => e.includes('edge "e1"') && e.includes('appearAt') && e.includes('"b"')), errs.join('\n'));
+});
