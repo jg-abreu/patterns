@@ -46,7 +46,7 @@ const pt: Record<UiKey, string> = {
 	designPatterns: 'Padrões de projeto',
 	systemDesign: 'Design de sistemas',
 	siteDescription:
-		'Padrões de projeto e design de sistemas explicados com diagramas animados, passo a passo: primeiro uma história curta, depois a mesma ideia no código real dos meus projetos.',
+		'Padrões de projeto e design de sistemas em diagramas animados, passo a passo: primeiro uma história, depois o código real dos meus projetos.',
 	indexTitle: 'Padrões de projeto e design de sistemas',
 	notFoundTitle: 'Página não encontrada',
 	notFoundText: 'Este endereço não corresponde a nenhuma página.',
