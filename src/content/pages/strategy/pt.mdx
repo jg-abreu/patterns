@@ -1,0 +1,38 @@
+---
+title: Strategy
+summary: Cada jeito de fazer a mesma tarefa vira uma classe com a mesma interface, e quem usa só escolhe qual recebe.
+kind: pattern
+tags: [comportamental, spring, injeção de dependência]
+order: 20
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## Quando usar
+
+Quando a mesma tarefa pode ser feita de mais de um jeito e a escolha não deveria morar dentro de quem usa o resultado. Na história do bar, a `Conta` só precisa fechar a comanda; como dividir é problema da `RegraDeDivisao` que ela recebeu.
+
+No meu portfólio, a tarefa é "gerar uma resposta a partir de uma instrução e de um JSON". O `AssistantService` cuida do que é meu: valida a pergunta, monta o pedido e confere o JSON que volta. Quem fala com o provedor de IA é uma implementação de `AssistantModel`, uma interface de um método só (`AssistantModel.java:5`). Hoje a única é o `GeminiAssistantModel` (`GeminiAssistantModel.java:21`).
+
+Eu não usaria quando só existe um jeito e nada indica um segundo. Uma interface com uma implementação só, sem teste que a troque, é uma camada a mais para ler.
+
+## Prós e contras
+
+**Prós**
+
+- Quem usa não depende de quem implementa. O `AssistantService` não importa nada do SDK do Google; essa dependência fica só no `GeminiAssistantModel`.
+- Trocar ou acrescentar uma estratégia não mexe no cliente. Um modelo novo é uma classe nova, não um `if` dentro do service.
+- Teste fica fácil. O `AssistantServiceTests` passa um `mock(AssistantModel.class)` no construtor e testa respostas inválidas, timeouts e erros do provedor sem rede nem chave de API.
+
+**Contras**
+
+- Mais classes e um passo a mais para seguir o código: lendo o service, você precisa descobrir qual implementação o Spring injetou.
+- A interface tem que servir a todas as estratégias. `generate` recebe uma instrução e um JSON e devolve texto; um provedor que precisasse de outra coisa (streaming, por exemplo) forçaria a interface a mudar.
+- Com duas implementações registradas como bean, o Spring não sabe qual injetar e falha ao subir. Aí entra `@Primary`, `@Qualifier` ou um bean condicional.
+
+## Strategy e injeção de dependência
+
+No livro, quem escolhe a estratégia costuma ser o próprio cliente ou quem o monta, como a mesa que chama `trocarRegra` na história. No Spring, quem monta é o container: ele procura um bean do tipo `AssistantModel` e passa para o construtor do `AssistantService`. A estratégia é fixa durante a vida da aplicação, e o campo é `final` (`AssistantService.java:18`).
+
+Isso basta porque o portfólio usa um modelo só. Se eu quisesse escolher por requisição (um modelo mais barato para perguntas curtas, por exemplo), o service receberia todas as implementações, como um `Map<String, AssistantModel>`, e escolheria a cada chamada. O resto continuaria igual.

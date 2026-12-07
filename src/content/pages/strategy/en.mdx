@@ -1,0 +1,38 @@
+---
+title: Strategy
+summary: Each way of doing the same job becomes a class behind one interface, and the code that uses it just picks which one it gets.
+kind: pattern
+tags: [behavioral, spring, dependency injection]
+order: 20
+projects:
+  - repo: portfolio
+    portfolioId: portfolio-api
+---
+
+## When to use it
+
+Reach for it when one job can be done in more than one way, and the choice shouldn't live inside the code that uses the result. In the bar story, `Conta` (the bill) only has to close the tab; how to split it is up to the `RegraDeDivisao` (split rule) it was given.
+
+In my portfolio, the job is "produce an answer from an instruction and a JSON request". `AssistantService` handles my part: it validates the question, builds the request and checks the JSON that comes back. Talking to the AI provider belongs to an implementation of `AssistantModel`, a one-method interface (`AssistantModel.java:5`). Today the only one is `GeminiAssistantModel` (`GeminiAssistantModel.java:21`).
+
+I wouldn't use it when there's exactly one way and nothing points to a second. An interface with a single implementation, and no test that swaps it, is just one more layer to read through.
+
+## Pros and cons
+
+**Pros**
+
+- The caller doesn't depend on the implementation. `AssistantService` imports nothing from Google's SDK; that dependency stays inside `GeminiAssistantModel`.
+- Swapping or adding a strategy leaves the caller alone. A new model is a new class, not another `if` in the service.
+- Testing gets easy. `AssistantServiceTests` passes a `mock(AssistantModel.class)` to the constructor and covers invalid answers, timeouts and provider errors with no network and no API key.
+
+**Cons**
+
+- More classes, and one more hop when reading the code: looking at the service, you still have to find out which implementation Spring injected.
+- The interface has to fit every strategy. `generate` takes an instruction and a JSON string and returns text; a provider that needed something else (streaming, say) would force the interface to change.
+- With two implementations registered as beans, Spring can't tell which one to inject and fails at startup. That's where `@Primary`, `@Qualifier` or a conditional bean come in.
+
+## Strategy and dependency injection
+
+In the textbook version, the strategy is picked by the client or by whoever builds it, like the table calling `trocarRegra` in the story. In Spring, the container does the building: it looks for a bean of type `AssistantModel` and hands it to `AssistantService`'s constructor. The strategy is fixed for the life of the application, and the field is `final` (`AssistantService.java:18`).
+
+That's enough because the portfolio only uses one model. If I wanted to choose per request (a cheaper model for short questions, for instance), the service would take every implementation, as a `Map<String, AssistantModel>`, and pick one on each call. Everything else would stay the same.
