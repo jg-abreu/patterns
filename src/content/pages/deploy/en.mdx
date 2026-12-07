@@ -1,6 +1,6 @@
 ---
 title: Static site deploy with an API behind a proxy
-summary: A push to main builds the site on a clean machine, rsync copies the result to the server and swaps the files in one go; nginx serves the static files, sends /api to the API and sits behind Cloudflare.
+summary: A push to main builds the site on a clean machine, rsync copies the result to the server and swaps the files in at the end, in a quick series of renames; nginx serves the static files, sends /api to the API and sits behind Cloudflare.
 kind: system-design
 tags: [deploy, ci, nginx, cloudflare]
 order: 150
@@ -26,9 +26,7 @@ I wouldn't do it this way when a deploy has to change the front end and the API 
 - **nginx.** `root /var/www/portfolio` (`deploy/nginx/portfolio.conf:42`), `/` redirects to `/en/` (`:58-60`), and HTML comes with `expires -1` while `/_astro/` is cached for a year (`:6-10`). So a deploy shows up at once, and files with a hash in their name stay cached.
 - **API.** `/api/`, `/oauth2/`, `/login/oauth2/` and `/admin` go to the `portfolio_api` upstream (`:63-80`), with two instances on `127.0.0.1:8080` and `:8081` (`:15-20`). They are the `api` and `api-b` services in `api/compose.production.yaml` (`:29-40` and `:95-101`).
 
-## What changed from the summary
-
-The summary I had was "push to main → build → rsync → nginx serves the static files and proxies `/api` to Spring in Compose → Cloudflare in front". That holds, with three details the code shows:
+## Three details the code shows
 
 - It is not one Spring app. There are two instances, and nginx picks with `hash $http_cf_connecting_ip consistent` (`portfolio.conf:16`). Each visitor always lands on the same one, which keeps admin sessions and per-visitor limits intact. If one fails, `proxy_next_upstream error timeout` with `proxy_next_upstream_tries 2` tries the other (`:68-69`).
 - The workflow does not touch the API. It ignores changes in `api/**` and only copies `dist/`. The JAR is built and tested outside the VM and mounted read-only into the container (`compose.production.yaml:70-76`); the instances are started by hand with `docker compose --profile api up -d` (`api/PRODUCTION.md:23-29`).

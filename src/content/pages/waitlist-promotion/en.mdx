@@ -56,7 +56,7 @@ Adding `@Transactional` to `enroll` on its own wouldn't fix it: at PostgreSQL's 
 
 **Cons**
 
-- Storing the position means rewriting the whole queue each time someone leaves. With queues of thousands, sorting by creation time and computing the position on read would be cheaper.
+- Storing the position means rewriting the positions of everyone behind the one who left, each time someone leaves. With queues of thousands, sorting by creation time and computing the position on read would be cheaper.
 - Count-then-write is a race unless something locks the session. Today, nothing does.
 - The notice sits in the database with nobody to deliver it.
 - Promotion is automatic: the promoted student doesn't confirm they still want the spot, and someone who quietly gave up takes the place.

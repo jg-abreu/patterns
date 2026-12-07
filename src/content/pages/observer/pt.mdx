@@ -13,7 +13,7 @@ projects:
 
 Quando uma mudança em um lugar precisa disparar reações em outros, e quem muda não deveria depender de quem reage. Na história da loja online, o `Pedido` não precisa saber que existe e-mail, estoque ou nota fiscal: ele só avisa que foi pago.
 
-No meu portfólio, o caso é parecido. O `ProfileCardSettingsService` cuida das configurações do card de perfil e o `ProfileCardCache` guarda o card pronto. Se o service chamasse o cache direto, toda reação nova a uma publicação (limpar outro cache, registrar uma auditoria) entraria dentro de `publish()`. Com o evento, cada uma vira um listener separado e o `publish()` não muda.
+No meu portfólio, o caso é parecido. O `ProfileCardSettingsService` cuida das configurações do card de perfil e o `ProfileCardCache` guarda o card pronto. Se o service chamasse o cache direto, toda reação nova a uma publicação (limpar outro cache, registrar uma auditoria) entraria dentro de `publish()`. Com o evento, cada uma vira um listener separado e o `publish()` não muda. O mesmo `ProfileCardCache` também atualiza o card com dados do GitHub de tempos em tempos; essa parte está na página [Cache agendado](/pt/scheduled-cache/).
 
 Eu não usaria quando só existe um interessado e a chamada direta é óbvia. Um evento ali só esconde quem chama quem.
 

@@ -56,7 +56,7 @@ Pôr `@Transactional` no `enroll` sozinho não resolve: no nível de isolamento 
 
 **Contras**
 
-- Guardar a posição obriga a reescrever a fila inteira a cada saída. Com filas de milhares, ordenar por data de criação e calcular a posição na leitura sairia mais barato.
+- Guardar a posição obriga a reescrever, a cada saída, a posição de todos que estavam atrás de quem saiu. Com filas de milhares, ordenar por data de criação e calcular a posição na leitura sairia mais barato.
 - Contar e depois gravar é uma corrida, se nada travar a sessão. Hoje, nada trava.
 - O aviso fica no banco sem ninguém para entregar.
 - A promoção é automática: o aluno promovido não confirma se ainda quer a vaga, e quem desistiu em silêncio ocupa o lugar.

@@ -21,7 +21,7 @@ An enrollment (`Enrollment`) has a `status` field of the `EnrollmentStatus` enum
 
 - `enroll` creates the enrollment as `CONFIRMED` if there is a spot, or as `WAITLISTED` with a queue position if the session takes a waitlist (`SessionService.java:110` and `119`).
 - `cancelEnrollment` only accepts `CONFIRMED` and `WAITLISTED` and moves them to `CANCELLED` (`SessionService.java:137-144`). Any other status throws `InvalidEnrollmentStatusException`, the only place in the code that throws it, and `GlobalExceptionHandler` turns it into a 409 (`GlobalExceptionHandler.java:56-58`).
-- In the same method, if the one cancelling was `CONFIRMED`, the first in line goes from `WAITLISTED` to `CONFIRMED` (`SessionService.java:148-150`).
+- In the same method, if the one cancelling was `CONFIRMED`, the first in line goes from `WAITLISTED` to `CONFIRMED` (`SessionService.java:148-150`). The queue behind that promotion (positions, who moves up, who is told) is on the [Waitlist with promotion](/en/waitlist-promotion/) page.
 - When a whole session is cancelled, `cancelActiveEnrollments` moves every active enrollment to `CANCELLED` at once (`SessionService.java:211-214`).
 
 `REJECTED` is in the enum and in the database type, but no line of code ever stores it.

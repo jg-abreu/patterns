@@ -21,7 +21,7 @@ A matrícula (`Enrollment`) tem um campo `status` do enum `EnrollmentStatus`, co
 
 - `enroll` cria a matrícula já `CONFIRMED`, se há vaga, ou `WAITLISTED` com posição na fila, se a sessão aceita fila (`SessionService.java:110` e `119`).
 - `cancelEnrollment` aceita só `CONFIRMED` e `WAITLISTED` e muda para `CANCELLED` (`SessionService.java:137-144`). Qualquer outro status lança `InvalidEnrollmentStatusException`, o único lugar do código que lança essa exceção, e o `GlobalExceptionHandler` a transforma em 409 (`GlobalExceptionHandler.java:56-58`).
-- No mesmo método, se quem cancelou estava `CONFIRMED`, o primeiro da fila passa de `WAITLISTED` para `CONFIRMED` (`SessionService.java:148-150`).
+- No mesmo método, se quem cancelou estava `CONFIRMED`, o primeiro da fila passa de `WAITLISTED` para `CONFIRMED` (`SessionService.java:148-150`). A fila por trás dessa promoção (posições, quem sobe, quem é avisado) está na página [Lista de espera com promoção](/pt/waitlist-promotion/).
 - Quando a sessão inteira é cancelada, `cancelActiveEnrollments` leva todas as matrículas ativas para `CANCELLED` de uma vez (`SessionService.java:211-214`).
 
 `REJECTED` existe no enum e no tipo do banco, mas nenhuma linha do código grava esse valor.

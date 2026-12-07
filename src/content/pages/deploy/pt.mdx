@@ -1,6 +1,6 @@
 ---
 title: Deploy de site estático com API atrás de proxy
-summary: Um push na main gera o site numa máquina limpa, o rsync copia o resultado para o servidor e troca os arquivos de uma vez só; o nginx serve o estático, manda /api para a API e fica atrás da Cloudflare.
+summary: Um push na main gera o site numa máquina limpa, o rsync copia o resultado para o servidor e troca os arquivos no fim, numa sequência rápida de renames; o nginx serve o estático, manda /api para a API e fica atrás da Cloudflare.
 kind: system-design
 tags: [deploy, ci, nginx, cloudflare]
 order: 150
@@ -26,9 +26,7 @@ Eu não usaria assim quando o deploy precisa trocar o front e a API juntos, num 
 - **nginx.** `root /var/www/portfolio` (`deploy/nginx/portfolio.conf:42`), `/` redireciona para `/en/` (`:58-60`), e HTML vem com `expires -1` enquanto `/_astro/` tem cache de um ano (`:6-10`). Assim um deploy aparece na hora, e os arquivos com hash no nome ficam em cache.
 - **API.** `/api/`, `/oauth2/`, `/login/oauth2/` e `/admin` vão para o upstream `portfolio_api` (`:63-80`), com duas instâncias em `127.0.0.1:8080` e `:8081` (`:15-20`). Elas são os serviços `api` e `api-b` de `api/compose.production.yaml` (`:29-40` e `:95-101`).
 
-## O que mudou em relação ao resumo
-
-O resumo que eu tinha era "push na main → build → rsync → nginx serve o estático e faz proxy de `/api` para o Spring no Compose → Cloudflare na frente". Isso está certo, com três detalhes que o código mostra:
+## Três detalhes que o código mostra
 
 - Não é um Spring só. São duas instâncias, e o nginx escolhe com `hash $http_cf_connecting_ip consistent` (`portfolio.conf:16`). Cada visitante cai sempre na mesma, o que mantém a sessão do admin e os limites por visitante. Se uma falha, `proxy_next_upstream error timeout` com `proxy_next_upstream_tries 2` tenta a outra (`:68-69`).
 - O workflow não toca na API. Ele ignora mudanças em `api/**` e só copia `dist/`. O JAR é gerado e testado fora da VM e entra no contêiner como um arquivo montado só para leitura (`compose.production.yaml:70-76`); quem sobe as instâncias é um `docker compose --profile api up -d` feito à mão (`api/PRODUCTION.md:23-29`).

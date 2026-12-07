@@ -204,13 +204,13 @@ const project: Diagram = {
 			edges: { push: 'static', rsync: 'flow' },
 			tokens: { live: { at: 'nginx' } },
 			messages: [msg('rsync', 'ssh deploy@…', 'ssh deploy@…', 0)],
-			code: { mine: [14, 16, 17, 19, 20, 21, 22, 31] },
+			code: { mine: [14, 16, 17, 19, 20, 21, 22, 31, 32] },
 		},
 		{
 			title: L('rsync troca os arquivos no fim', 'rsync swaps the files at the end'),
 			text: L(
-				'O rsync copia dist/ para /var/www/portfolio/ e só envia o que mudou. Com --delay-updates, os arquivos novos ficam de lado e entram todos no final; com --delete-delay, os antigos saem por último. Quem visita no meio continua vendo a versão anterior inteira.',
-				'rsync copies dist/ into /var/www/portfolio/ and only sends what changed. With --delay-updates the new files wait aside and all go in at the end; with --delete-delay the old ones leave last. Anyone visiting halfway keeps seeing the whole previous version.',
+				'O rsync copia dist/ para /var/www/portfolio/ e só envia o que mudou. Com --delay-updates, os arquivos novos ficam de lado e entram no final, um rename atrás do outro, em milissegundos; com --delete-delay, os antigos saem por último. Quem visita durante a cópia continua vendo a versão anterior inteira.',
+				'rsync copies dist/ into /var/www/portfolio/ and only sends what changed. With --delay-updates the new files wait aside and go in at the end, one rename after another, within milliseconds; with --delete-delay the old ones leave last. Anyone visiting during the copy keeps seeing the whole previous version.',
 			),
 			nodes: { actions: 'active', nginx: 'active' },
 			edges: { push: 'static', rsync: 'flow' },

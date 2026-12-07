@@ -171,7 +171,7 @@ const story: Diagram = {
 		{
 			title: L('Todo mundo sobe uma posição', 'Everyone moves up one place'),
 			text: L(
-				'No fim de desistir(), um laço renumera quem ficou: Nina 1, Rafa 2. Sem ele, o Bruno chegaria e ganharia 2 + 1 = 3, o mesmo número da Rafa. Com ele, fica 3 mesmo. É como a lista de duplas na rede de vôlei da praia: quando uma dupla entra, a de cima é chamada pelo nome e as outras sobem uma linha.',
+				'No fim de desistir(), um laço renumera quem ficou: Nina 1, Rafa 2. Sem ele, o Bruno chegaria e ganharia 2 + 1 = 3, o mesmo número da Rafa. Com ele, o 3 é só dele. É como a lista de duplas na rede de vôlei da praia: quando uma dupla entra, a de cima é chamada pelo nome e as outras sobem uma linha.',
 				'At the end of desistir(), a loop renumbers whoever is left: Nina 1, Rafa 2. Without it, Bruno would arrive and get 2 + 1 = 3, the same number as Rafa. With it, 3 is his alone. It is like the list of pairs by a beach volleyball net: when a pair goes on court, the top one is called by name and the rest move up a line.',
 			),
 			nodes: { aluno: 'active', atelie: 'active', turma: 'done', fila: 'active', saiu: 'dim', avisos: 'done' },
