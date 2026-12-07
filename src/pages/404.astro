@@ -1,0 +1,36 @@
+---
+// Served by nginx for any unknown address (error_page 404 /404.html in deploy/nginx/patterns.conf).
+// The visitor's language is unknown, so the page speaks both and links to both indexes.
+import Base from '../layouts/Base.astro';
+import { localePath, localeTags, t } from '../lib/i18n.ts';
+
+const title = `${t('en', 'notFoundTitle')} · patterns`;
+---
+
+<Base locale="en" title={title} description={t('en', 'notFoundText')} noindex>
+	<main id="main" class="page">
+		<section lang={localeTags.en}>
+			<h1>{t('en', 'notFoundTitle')}</h1>
+			<p class="muted">{t('en', 'notFoundText')}</p>
+			<p><a href={localePath('en')}>{t('en', 'backToIndex')} →</a></p>
+		</section>
+		<section lang={localeTags.pt}>
+			<h2>{t('pt', 'notFoundTitle')}</h2>
+			<p class="muted">{t('pt', 'notFoundText')}</p>
+			<p><a href={localePath('pt')}>{t('pt', 'backToIndex')} →</a></p>
+		</section>
+	</main>
+</Base>
+
+<style>
+	section + section {
+		margin-top: 2rem;
+		padding-top: 1.5rem;
+		border-top: 1px solid var(--line);
+	}
+
+	h1,
+	h2 {
+		margin: 0 0 0.5rem;
+	}
+</style>

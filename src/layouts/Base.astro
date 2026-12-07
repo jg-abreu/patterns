@@ -11,9 +11,11 @@ interface Props {
 	slug?: string;
 	/** Full-width page (the step player's stage): the header spans the window too. */
 	wide?: boolean;
+	/** Not a real address (the 404 page): no canonical or alternates, and kept out of search. */
+	noindex?: boolean;
 }
 
-const { locale, title, description, slug, wide = false } = Astro.props;
+const { locale, title, description, slug, wide = false, noindex = false } = Astro.props;
 const site = Astro.site ?? new URL('https://patterns.joaoabreu.dev');
 const canonical = new URL(localePath(locale, slug), site).href;
 
@@ -39,15 +41,23 @@ const themeBootstrap = `(function(){var d=document.documentElement,t=null;d.clas
 		<meta name="theme-color" content="#11141b" />
 		<title>{title}</title>
 		<meta name="description" content={description} />
-		<link rel="canonical" href={canonical} />
-		{locales.map((l) => <link rel="alternate" hreflang={localeTags[l]} href={new URL(localePath(l, slug), site).href} />)}
-		<link rel="alternate" hreflang="x-default" href={new URL(localePath('en', slug), site).href} />
+		{
+			noindex ? (
+				<meta name="robots" content="noindex" />
+			) : (
+				<>
+					<link rel="canonical" href={canonical} />
+					{locales.map((l) => <link rel="alternate" hreflang={localeTags[l]} href={new URL(localePath(l, slug), site).href} />)}
+					<link rel="alternate" hreflang="x-default" href={new URL(localePath('en', slug), site).href} />
 
-		<meta property="og:type" content="website" />
-		<meta property="og:title" content={title} />
-		<meta property="og:description" content={description} />
-		<meta property="og:url" content={canonical} />
-		<meta property="og:locale" content={localeTags[locale].replace('-', '_')} />
+					<meta property="og:type" content="website" />
+					<meta property="og:title" content={title} />
+					<meta property="og:description" content={description} />
+					<meta property="og:url" content={canonical} />
+					<meta property="og:locale" content={localeTags[locale].replace('-', '_')} />
+				</>
+			)
+		}
 
 		<link rel="preload" href={interLatin} as="font" type="font/woff2" crossorigin />
 		<style is:inline set:html={fontFaces} />
