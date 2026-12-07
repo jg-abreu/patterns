@@ -1,0 +1,63 @@
+# Builds the site and copies dist/ to the server (steps for the one-time setup are in the README).
+# Runs on every push to main and on demand. There is no schedule: the code snippets are pinned
+# to commit SHAs, so a rebuild without a push produces the same site.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer one waits instead of cutting the running one short.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Each run is recorded as a deployment, listed with the live URL on the repository page.
+    environment:
+      name: production
+      url: https://patterns.joaoabreu.dev
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm test
+
+      # The snippet fetcher (src/lib/snippets.ts) reads GITHUB_TOKEN when it is set. A failed fetch
+      # fails the build, so the live site stays as it was.
+      - run: npm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # --delay-updates swaps the new files in at the end and --delete-delay removes old ones last,
+      # so visitors never see a half-copied site.
+      - name: Copy dist/ to the server
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: >
+          rsync -az --delete-delay --delay-updates
+          -e "ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes"
+          dist/ "deploy@${DEPLOY_HOST}:/var/www/patterns/"
