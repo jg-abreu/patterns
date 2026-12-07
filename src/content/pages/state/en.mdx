@@ -1,0 +1,49 @@
+---
+title: State
+summary: Each situation an object can be in becomes a class, and the object forwards its calls to the situation it is in right now.
+kind: pattern
+tags: [behavioral, state machine, enum]
+order: 40
+projects:
+  - repo: tutoring-management-system
+    portfolioId: tutoring-management-system
+---
+
+## When to use it
+
+Reach for it when the same request gets different answers depending on the object's situation, and each situation has its own rules about where you can go next. In the story, "promote" means one thing for a booking in the waiting line, an error for a confirmed one and a final no for a cancelled one. With State, each of those answers lives in the class for its situation, and `Reserva` (the booking) just asks its current state.
+
+This page compares two things. The story shows what it would look like with the pattern. The project chapter shows how I actually did it in my tutoring management system: an enum and `if`s, no state classes.
+
+## How I did it
+
+An enrollment (`Enrollment`) has a `status` field of the `EnrollmentStatus` enum, with four values: `CONFIRMED`, `WAITLISTED`, `CANCELLED` and `REJECTED` (`EnrollmentStatus.java:4-7`). The transitions live in `SessionService`:
+
+- `enroll` creates the enrollment as `CONFIRMED` if there is a spot, or as `WAITLISTED` with a queue position if the session takes a waitlist (`SessionService.java:110` and `119`).
+- `cancelEnrollment` only accepts `CONFIRMED` and `WAITLISTED` and moves them to `CANCELLED` (`SessionService.java:137-143`). Any other status throws `InvalidEnrollmentStatusException`, the only place in the code that throws it, and `GlobalExceptionHandler` turns it into a 409 (`GlobalExceptionHandler.java:56-58`).
+- In the same method, if the one cancelling was `CONFIRMED`, the first in line goes from `WAITLISTED` to `CONFIRMED` (`SessionService.java:148-150`).
+- When a whole session is cancelled, `cancelActiveEnrollments` moves every active enrollment to `CANCELLED` at once (`SessionService.java:211-214`).
+
+`REJECTED` is in the enum and in the database type, but no line of code ever stores it.
+
+## Are the ifs wrong?
+
+No. Today there are three states in use, one action the student triggers (`cancelEnrollment`) and a rule about where you can come from that fits on one line. Reading the method shows every transition at once, and `SessionServiceTest` covers the invalid case: cancelling an enrollment that is already `CANCELLED` throws and saves nothing. Spreading that across four classes would make the whole flow harder to see without preventing a single bug.
+
+State would pay off if each status gained behavior of its own. If an enrollment grew `reject`, `markAttendance` and `rejoinWaitlist`, each method would carry its own `if` on the status, and the rules for `CANCELLED` would be scattered across all of them. That is what happened to `promover()` in the story. At that point a class per state gathers in one place everything that state allows.
+
+Java also offers a middle ground: the enum itself can give each constant its own method body (`CANCELLED { EnrollmentStatus cancel() { throw ... } }`). The field stays an enum, which is what JPA writes to the column, and the `if` leaves the service.
+
+## Pros and cons
+
+**Pros**
+
+- Everything a state allows sits in one class. To learn what a cancelled booking can do, you read `Cancelada`.
+- A new state is a new class. The other states and their callers don't change, except for the transitions that lead to it.
+- An invalid transition fails in the state it starts from, without relying on someone remembering an `if` in every method.
+
+**Cons**
+
+- More classes to follow. With few states and one or two actions, an `if` or a `switch` shows the whole flow on one screen, which is why I didn't use it in the project.
+- The transitions are spread out: to draw the full state diagram, you have to open every class.
+- With persistence, the database stores a value, not an object. You have to map the column's enum to a state and back, or put the behavior in the enum itself.
