@@ -69,6 +69,14 @@ O diferencial em relação a Refactoring.Guru, patterns.dev etc. é a aba **"No 
   - Título e resumo da página ficam numa faixa compacta acima do palco. O texto livre (quando usar, prós e contras, onde aparece) vem depois, ao rolar a página.
   - Abaixo de 760px, o palco empilha e cada parte fica com a altura do próprio conteúdo.
   - A largura da coluna do diagrama vem da proporção do diagrama, entre 45% e 70% da largura. Para isso fechar sem sobras, todo diagrama tem proporção `w/h` entre 1,2 e 1,6, e o validador garante isso.
+- **Dois capítulos por página** (adendo de 2026-12-07, pedido do João: "primeiro a historinha e depois a aplicação real"; formato animado escolhido por ele). As abas Teoria e No meu projeto viram os dois capítulos da página, e cada capítulo tem o seu próprio diagrama animado:
+  - **Capítulo 1, A história** (EN: *The story*): um cenário inventado e cotidiano. Começa pelo problema, mostra a solução ingênua e por que ela falha, e chega no padrão. O código ao lado é o exemplo didático em Java (o antigo "Teoria"). O último passo fecha com uma **analogia do mundo real** em uma ou duas frases.
+  - **Capítulo 2, No meu projeto** (EN: *In my project*): o diagrama do sistema real, com o trecho do GitHub e o link.
+  - As histórias e analogias são **originais**. Não reaproveitar cenários, personagens ou analogias de outros sites e livros: nada de cliente esperando produto voltar ao estoque, assinatura de revista ou jornal, ou estação meteorológica no Observer.
+  - O seletor de capítulo fica no topo do palco, no lugar das abas. Cada capítulo tem a sua contagem de passos (ex.: "A história · passo 2 de 5").
+  - Na sequência, depois do último passo da história, **Próximo** e **▶** passam para o passo 1 do capítulo 2, e **Anterior** no passo 1 do capítulo 2 volta para o último passo da história. A narração desse passo 1 faz a ponte ("agora o mesmo padrão num sistema de verdade").
+  - A revelação progressiva, o movimento e a regra de proporção (1,2 a 1,6) valem para os dois diagramas, cada um com o seu `viewBox`.
+  - Sem JS, os dois capítulos aparecem um depois do outro, cada um com o SVG completo e a lista de passos.
 - Mockup de referência: `docs/superpowers/mockups/layout-passo-a-passo.html`, card C.
 
 ## 5. Abordagens consideradas
@@ -136,6 +144,8 @@ Todos os exemplos foram encontrados nos repositórios (commit atual de `main` em
   }
 }
 ```
+**Com os capítulos (adendo de 2026-12-07):** `diagram.ts` exporta `{ story: Diagram, project: Diagram }`. A história tem só `code.theory`, e os passos dela só `code.theory`. O projeto tem só `code.mine`, e os passos dele só `code.mine`. O validador confere isso e valida cada capítulo pelas regras de sempre, com o capítulo no prefixo do erro (`observer/story: ...`).
+
 Um único componente Astro desenha o SVG estático (funciona sem JS) e um script no cliente aplica o estado de cada passo trocando classes CSS. Não usar biblioteca de animação: CSS (`stroke-dashoffset`, transições) basta.
 
 ### 7.3 Código "No meu projeto"

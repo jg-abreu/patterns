@@ -20,7 +20,8 @@
 - Saída 100% estática (`output: 'static'`), `site: 'https://patterns.joaoabreu.dev'`.
 - Snippets "No meu projeto": sempre `commit` SHA de 40 hex, nunca branch. URL raw: `https://raw.githubusercontent.com/jg-abreu/<repo>/<commit>/<path>`. Link: `https://github.com/jg-abreu/<repo>/blob/<commit>/<path>#L<start>-L<end>`. Falha de fetch ou recorte vazio = **build falha**. Cache em `.cache/snippets/` (no `.gitignore`).
 - Commits fixados (main em 2026-12-07): `portfolio` = `98e2ddbb47a6c31080db78c0a47aa60650588421`; `tutoring-management-system` = `3741dafc97d4d08a3414ac9a6a94ebd6c26bf95d`. Nunca apontar para `portfolio-api` nem `tutoring-management` (arquivados).
-- Código da aba Teoria: Java.
+- Código da aba Teoria: Java. (Desde a Task 6e: o código do capítulo "A história".)
+- Toda página tem dois capítulos animados, `story` e `project` (spec seção 4). Histórias e analogias são originais.
 - Sem biblioteca de animação: transições CSS, `stroke-dashoffset` e `requestAnimationFrame`.
 - Movimento (spec 7.8): mensagens viajam pelas setas só ao avançar um passo; contadores contam; fichas deslizam entre caixas; ▶ Reproduzir avança sozinho e qualquer interação pausa; `prefers-reduced-motion` mostra tudo no estado final sem movimento.
 - `prefers-reduced-motion: reduce` desliga a animação das setas (`flow`), mas os estados continuam mudando.
@@ -381,6 +382,64 @@ Spec: 7.8, item 7. Pedido do João depois de ver a 6c. Roda antes da Task 7.
 
 ---
 
+### Task 6e: Dois capítulos — a história e o meu projeto
+
+Spec: seção 4 (adendo "Dois capítulos por página") e 7.2. Pedido do João depois de ver a 6d. Roda antes da Task 7.
+
+**Files:**
+- Modify: `src/lib/diagram/types.ts`, `validate.ts` (+ teste), `src/lib/i18n.ts`, `src/lib/content.ts`, `src/components/StepPlayer.astro`, `step-player.ts`, `motion-player.ts` (só se o elemento raiz mudar), `CodePane.astro`, `src/pages/[locale]/[slug].astro`, `scripts/content.test.ts`
+- Modify: `src/content/pages/observer/{diagram.ts,diagram.test.ts,pt.mdx,en.mdx}`
+
+**Interfaces:**
+- `export interface PageDiagrams { story: Diagram; project: Diagram }` em `types.ts`. Todo `diagram.ts` passa a fazer `export default` disso.
+- `validatePage(p: PageDiagrams, slug: string): string[]` em `validate.ts`:
+  - chama `validateDiagram(p.story, \`${slug}/story\`)` e `validateDiagram(p.project, \`${slug}/project\`)`;
+  - erro se a história tiver `code.mine` ou um passo com `code.mine`;
+  - erro se o projeto não tiver `code.mine`, ou tiver um passo com `code.theory`.
+  - O projeto não exige `code.theory`. Se for preciso, torne `code.theory` opcional no tipo, e a verificação de linhas da teoria só roda quando houver teoria.
+- `computeStepState` não muda: recebe um capítulo, e a `tab` vira `'theory'` na história e `'mine'` no projeto.
+- i18n: `chapterStory` ("A história" / "The story") e `chapterMine` ("No meu projeto" / "In my project"). Remova `tabTheory` e `tabMine` se ficarem sem uso.
+
+- [ ] **Step 1: Testes que falham:**
+  - `validatePage` aceita um par válido.
+  - Erra quando a história tem `code.mine`.
+  - Erra quando o projeto não tem `code.mine`.
+  - Erra quando um passo do projeto tem `code.theory`.
+  - Os erros de um capítulo saem com o prefixo `<slug>/story` ou `<slug>/project`.
+  - `scripts/content.test.ts` valida as páginas reais com `validatePage`.
+  - O teste da tabela de entrada do Observer passa a cobrir os dois capítulos.
+- [ ] **Step 2:** Rodar `npm test`. Esperado: FAIL.
+- [ ] **Step 3: Player com capítulos** (spec seção 4):
+  - Seletor de capítulo no topo do palco, no lugar das abas. Use o padrão ARIA tablist (resolve o P4-2 adiado).
+  - Um SVG por capítulo, e só o do capítulo ativo aparece.
+  - A contagem é "A história · passo 2 de 5".
+  - Próximo e ▶ seguem do último passo da história para o passo 1 do projeto. Anterior faz o caminho inverso. Os limites só desabilitam no passo 1 da história e no último do projeto.
+  - Trocar de capítulo pelo seletor vai para o passo 1 daquele capítulo, sem animação.
+  - Atravessar de um capítulo para o outro com Próximo ou ▶ entra no passo 1 com a revelação normal.
+  - Sem JS, os dois capítulos aparecem em sequência, cada um com SVG completo e lista de passos.
+  - Movimento, revelação, ajuste de coluna pela proporção e movimento reduzido continuam valendo, cada capítulo com o seu `viewBox`.
+- [ ] **Step 4: Conteúdo do Observer.**
+  - `project` é o diagrama atual, sem `code.theory`.
+  - `story` é um diagrama novo de 4 a 5 passos, com proporção entre 1,2 e 1,6, usando revelação e mensagens. Cenário: a loja online do exemplo Teoria que já existe.
+    - Passo 1: o `Pedido` é pago e precisa avisar e-mail, estoque e nota fiscal.
+    - Passo 2: a solução ingênua, com `Pedido.pagar()` chamando os três direto.
+    - Passo 3: o problema, porque cada reação nova obriga a mexer em `Pedido`.
+    - Passo 4: o `Pedido` publica `PedidoPago` e cada interessado se inscreve.
+    - Passo 5: um interessado novo, como pontos de fidelidade, entra sem mexer em `Pedido`, e a analogia fecha a página.
+    - Analogia proposta: o sino da cozinha de um restaurante. O cozinheiro toca e quem precisa (garçom, caixa) reage, sem que ele vá atrás de cada um.
+    - Nada de produto voltando ao estoque, assinatura de revista ou estação meteorológica.
+  - O código da história é a teoria de hoje, ajustada para acender as linhas de cada passo. Se o passo 2 precisar da versão ingênua, ela pode ficar comentada no topo do trecho, ou o trecho pode mostrar as duas.
+  - O passo 1 do projeto faz a ponte: "agora o mesmo padrão num sistema de verdade".
+  - Nos `.mdx`, o texto "No exemplo da teoria" passa a se referir à história.
+- [ ] **Step 5:** Conferir no navegador `/pt/observer/` e `/en/observer/`:
+  - seletor de capítulo, Próximo atravessando os dois capítulos, ▶ do início ao fim e Anterior voltando entre capítulos;
+  - 1920×1080 sem espaço em branco;
+  - mobile com o palco empilhado.
+  - Depois, rodar `npm test && npm run build`.
+- [ ] **Step 6:** Commits `feat: story and project chapters` e `content: observer story chapter`
+
+---
+
 ### Task 7: Página Rate limiter (system design com estado numérico)
 
 **Files:** `src/content/pages/rate-limiter/{pt.mdx,en.mdx,diagram.ts}`
@@ -396,6 +455,8 @@ Spec: 7.8, item 7. Pedido do João depois de ver a 6c. Roda antes da Task 7.
 ---
 
 ### Tasks 8–11: Páginas restantes (mesmo ciclo da Task 6, um commit por página)
+
+**Todas as páginas, inclusive a Task 7, têm dois capítulos (Task 6e).** O `diagram.ts` exporta `{ story, project }`. "Passos (essência)" abaixo descreve o capítulo do projeto. A história é um cenário original e cotidiano: problema, solução ingênua, por que falha, o padrão e uma analogia no último passo. O código da história é a antiga "Teoria". No `state`, a história mostra a versão com classes de estado, e o projeto mostra "como eu fiz" com `if`s.
 
 Todos os `commit` são os SHAs das Global Constraints. Antes de fixar `lines`, confira cada intervalo no arquivo naquele commit e aperte-o ao trecho mínimo que mostra o passo.
 
