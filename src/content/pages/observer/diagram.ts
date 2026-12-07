@@ -1,8 +1,8 @@
 import type { Diagram, PageDiagrams } from '../../../lib/diagram/types.ts';
 
 // Story: an online shop, where a Pedido (order) is paid and other parts of the shop react. The
-// commented-out pagar() on top is the naive version (step 2); the rest is the Observer.
-const theory = `// Sem o padrão: pagar() chama cada reação.
+// commented-out pagar() on top is the naive version (steps 1-3); the rest is the Observer.
+const theory = `// naive pagar():
 // void pagar() {
 //     status = "pago";
 //     email.enviarConfirmacao(this);
@@ -105,7 +105,7 @@ const story: Diagram = {
 			),
 			nodes: { order: 'active', email: 'dim', stock: 'dim', invoice: 'dim' },
 			labels: { order: L('status: pago', 'status: paid') },
-			code: { theory: [19, 20] },
+			code: { theory: [2, 3] },
 		},
 		{
 			title: L('O jeito direto', 'The direct way'),
@@ -148,8 +148,8 @@ const story: Diagram = {
 				subscribe('callStock', 0),
 				subscribe('callInvoice', 0),
 				call('callEmail', 'pedidoPago()', 'pedidoPago()', 1),
-				call('callStock', 'pedidoPago()', 'pedidoPago()', 1),
-				call('callInvoice', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callStock', 'pedidoPago()', 'pedidoPago()', 2),
+				call('callInvoice', 'pedidoPago()', 'pedidoPago()', 3),
 			],
 			code: { theory: [10, 17, 25, 47, 48, 49] },
 		},
@@ -165,9 +165,9 @@ const story: Diagram = {
 			messages: [
 				subscribe('callLoyalty', 0),
 				call('callEmail', 'pedidoPago()', 'pedidoPago()', 1),
-				call('callStock', 'pedidoPago()', 'pedidoPago()', 1),
-				call('callInvoice', 'pedidoPago()', 'pedidoPago()', 1),
-				call('callLoyalty', 'pedidoPago()', 'pedidoPago()', 1),
+				call('callStock', 'pedidoPago()', 'pedidoPago()', 2),
+				call('callInvoice', 'pedidoPago()', 'pedidoPago()', 3),
+				call('callLoyalty', 'pedidoPago()', 'pedidoPago()', 4),
 			],
 			code: { theory: [41, 42, 43, 50] },
 		},
