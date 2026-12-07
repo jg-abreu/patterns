@@ -58,9 +58,20 @@ const mine = page.diagrams.project.code.mine;
 
 <style>
 	/*
+	 * These pages always scroll (the text runs below the stage). Reserving the scrollbar's room from
+	 * the start keeps the width the same while the page is still loading, so the column split that
+	 * StepPlayer.astro measures before the first paint still holds once the scrollbar appears. Only
+	 * with JavaScript: it also changes what vw measures, and the no-JS layout stays as it was.
+	 */
+	:global(html.js) {
+		scrollbar-gutter: stable;
+	}
+
+	/*
 	 * The stage (spec 4, addendum): the title band and the player fill the screen under the sticky
-	 * header, edge to edge. The fixed height only applies once the player is enhanced; without
-	 * JavaScript (and below 760px) everything keeps its natural height.
+	 * header, edge to edge. The fixed height only applies with JavaScript (html.js, set in <head>, so
+	 * it holds from the first paint, like the stage layout in StepPlayer.astro); without it (and
+	 * below 760px) everything keeps its natural height.
 	 */
 	.screen {
 		display: flex;
@@ -70,12 +81,12 @@ const mine = page.diagrams.project.code.mine;
 	}
 
 	@media (min-width: 760px) {
-		.screen:has(:global(.player.is-enhanced)) {
+		:global(.js) .screen {
 			height: calc(100dvh - var(--header-height) - 1px);
 			min-height: 34rem;
 		}
 
-		.screen > :global(.player.is-enhanced) {
+		:global(.js) .screen > :global(.player) {
 			flex: 1 1 0;
 			min-height: 0;
 		}

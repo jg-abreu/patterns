@@ -24,6 +24,7 @@ const DIAGRAM_MIN = 0.45;
 const DIAGRAM_MAX = 0.7;
 /** ...and always leaves the code column at least this many rem. */
 const CODE_MIN_REM = 26;
+// preFit in StepPlayer.astro repeats fit() and these three numbers for the first paint: change both.
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -380,8 +381,9 @@ function setup(root: HTMLElement) {
 		e.preventDefault();
 	});
 
-	// Enhanced: show the interactive parts, hide the no-JavaScript lists; each chapter becomes the
-	// panel of its tab.
+	// Enhanced: the interactive parts lose [hidden] (html.js already laid them out and hid the
+	// no-JavaScript lists, see StepPlayer.astro); each chapter becomes the panel of its tab, and
+	// .is-enhanced hands the choice of chapter over to the [hidden] attribute.
 	for (const el of root.querySelectorAll<HTMLElement>('[data-controls], [data-narration], [data-chapter-tabs]')) el.hidden = false;
 	for (const ch of chapters) ch.el.setAttribute('role', 'tabpanel');
 	root.classList.add('is-enhanced');

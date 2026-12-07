@@ -3,9 +3,10 @@
 // didactic Java code) and "In my project" (the real system, with the pinned GitHub snippet). Each
 // chapter has its own SVG, code pane and ordered list of steps; the HTML is each chapter's first
 // step with every node and edge drawn, so without JavaScript both chapters read in sequence.
-// step-player.ts takes over in the browser: it shows one chapter at a time on the stage (layout
-// "C": chapter selector on top, diagram + controls on the left, narration + code on the right),
-// hides the lists and hides what has not entered the scene yet (spec 7.8 item 7).
+// With JavaScript (html.js, set in <head>) the CSS lays out the stage from the first paint (layout
+// "C": chapter selector on top, diagram + controls on the left, narration + code on the right, the
+// lists hidden); step-player.ts then drives it: one chapter at a time, and it hides what has not
+// entered the scene yet (spec 7.8 item 7).
 import { fitTokenLabel, LABEL_DY_PLAIN, LABEL_DY_WITH_SUB, SUBLABEL_DY, tokenLayout } from '../lib/diagram/motion.ts';
 import { computeStepState, type CodeTab } from '../lib/diagram/step-state.ts';
 import type { Diagram, DiagramNode, PageDiagrams } from '../lib/diagram/types.ts';
@@ -109,6 +110,11 @@ const chapters = [
 const stepOf = t(locale, 'stepOf');
 const countText = (label: string, n: number, total: number) =>
 	`${label} · ${stepOf.replace('{n}', String(n)).replace('{total}', String(total))}`;
+
+// Runs right after the player's markup, before the first paint: the same column split as fit() in
+// step-player.ts (kept in step with it: DIAGRAM_MIN 0.45, DIAGRAM_MAX 0.7, CODE_MIN_REM 26) for the
+// first chapter, so the stage's columns don't move when the deferred module script takes over.
+const preFit = `(function(){var root=document.currentScript&&document.currentScript.previousElementSibling;if(!root||!document.documentElement.classList.contains('js')||!matchMedia('(min-width: 760px)').matches)return;var svg=root.querySelector('svg.diagram');if(!svg)return;var vb=svg.viewBox.baseVal;var px=function(v){return parseFloat(v)||0};var b=getComputedStyle(svg);var padX=px(b.paddingLeft)+px(b.paddingRight)+px(b.borderLeftWidth)+px(b.borderRightWidth);var padY=px(b.paddingTop)+px(b.paddingBottom)+px(b.borderTopWidth)+px(b.borderBottomWidth);var height=svg.getBoundingClientRect().height-padY;var total=root.clientWidth;var codeMin=26*px(getComputedStyle(document.documentElement).fontSize);var max=Math.min(0.7*total,total-px(getComputedStyle(root).columnGap)-codeMin);var width=Math.max(0.45*total,Math.min(height*vb.width/vb.height+padX,max));root.style.gridTemplateColumns=Math.round(width)+'px minmax(0, 1fr)'})();`;
 ---
 
 <section
@@ -260,6 +266,7 @@ const countText = (label: string, n: number, total: number) =>
 		</span>
 	</div>
 </section>
+<script is:inline set:html={preFit} />
 
 <script>
 	import './step-player.ts';
@@ -348,8 +355,13 @@ const countText = (label: string, n: number, total: number) =>
 	 * (display: contents) so its diagram and code pane sit in the player's grid, next to the
 	 * shared selector, narration and controls; the other chapter is [hidden].
 	 * Stacked (below 760px): selector, diagram, controls, narration, code; each as tall as its content.
+	 *
+	 * Keyed on html.js (set by the head script in Base.astro), not on the script's .is-enhanced, so
+	 * the stage is laid out from the first paint and never jumps from the stacked no-JS layout. Until
+	 * step-player.ts runs, the diagram still shows every node and edge (it hides the ones step 1 has
+	 * not revealed yet) and the selector, narration and controls are shown though still [hidden].
 	 */
-	.player.is-enhanced {
+	:global(.js) .player {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-areas: 'tabs' 'diagram' 'controls' 'narration' 'code';
@@ -357,13 +369,28 @@ const countText = (label: string, n: number, total: number) =>
 		align-items: start;
 	}
 
-	.player.is-enhanced .chapter {
+	:global(.js) .player .chapter {
 		display: contents;
 	}
 
-	.player.is-enhanced .chapter-title,
-	.player.is-enhanced .steps {
+	:global(.js) .player .chapter-title,
+	:global(.js) .player .steps {
 		display: none;
+	}
+
+	/* Before the script: the first chapter only; after it, the [hidden] attribute picks the chapter. */
+	:global(.js) .player:not(.is-enhanced) .chapter + .chapter {
+		display: none;
+	}
+
+	/* Before the script: in place already (the script then removes [hidden]). */
+	:global(.js) .player .chapters[hidden],
+	:global(.js) .player .controls[hidden] {
+		display: flex !important;
+	}
+
+	:global(.js) .player .narration[hidden] {
+		display: block !important;
 	}
 
 	/*
@@ -374,9 +401,10 @@ const countText = (label: string, n: number, total: number) =>
 	 * step-player.ts sets the column widths from the active diagram's aspect ratio.
 	 */
 	@media (min-width: 760px) {
-		.player.is-enhanced {
+		:global(.js) .player {
 			/* Controls, narration and the selector grow a little on big screens, like the diagram. */
 			font-size: clamp(1rem, 0.85rem + 0.25vw, 1.2rem);
+			/* Replaced at once by the inline script after the player (preFit), then by fit(). */
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
 			grid-template-rows: auto auto minmax(0, 1fr) auto;
 			grid-template-areas:
@@ -388,22 +416,22 @@ const countText = (label: string, n: number, total: number) =>
 			min-height: 0;
 		}
 
-		.player.is-enhanced .diagram {
+		:global(.js) .player .diagram {
 			height: 100%;
 			min-height: 0;
 		}
 
-		.player.is-enhanced .controls {
+		:global(.js) .player .controls {
 			align-self: end;
 		}
 
-		.player.is-enhanced .pane:not([hidden]) {
+		:global(.js) .player .pane:not([hidden]) {
 			display: flex;
 			flex-direction: column;
 			min-height: 0;
 		}
 
-		.player.is-enhanced .pane :global(pre) {
+		:global(.js) .player .pane :global(pre) {
 			flex: 1 1 0;
 			min-height: 0;
 			max-height: none;

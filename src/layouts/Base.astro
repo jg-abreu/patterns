@@ -25,7 +25,9 @@ const fontFaces = `
 @font-face{font-family:'JetBrains Mono';font-style:normal;font-display:swap;font-weight:400;src:url(${monoLatin}) format('woff2');unicode-range:${latinRange}}
 `;
 // Runs before the first paint so the page never flashes the wrong theme: stored choice, else the system.
-const themeBootstrap = `(function(){var d=document.documentElement,t=null;try{t=localStorage.getItem('theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#ffffff':'#11141b')})();`;
+// It also marks the page with html.js, so the step player's stage is laid out from the first paint
+// (StepPlayer.astro) instead of jumping from the no-JavaScript layout when its script runs.
+const themeBootstrap = `(function(){var d=document.documentElement,t=null;d.classList.add('js');try{t=localStorage.getItem('theme')}catch(e){}if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';d.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#ffffff':'#11141b')})();`;
 ---
 
 <!doctype html>
@@ -350,6 +352,14 @@ const themeBootstrap = `(function(){var d=document.documentElement,t=null;try{t=
 		display: none;
 	}
 
+	/*
+	 * With JavaScript the toggle holds its place from the first paint, before scripts/theme.ts removes
+	 * [hidden] (on narrow screens the header would otherwise grow a row as the page loads).
+	 */
+	:global(.js) .theme-toggle[hidden] {
+		display: inline-grid;
+	}
+
 	.theme-toggle:hover {
 		color: var(--fg);
 	}
@@ -364,8 +374,9 @@ const themeBootstrap = `(function(){var d=document.documentElement,t=null;try{t=
 		stroke-linejoin: round;
 	}
 
-	.theme-toggle[aria-pressed='true'] .icon-sun,
-	.theme-toggle[aria-pressed='false'] .icon-moon {
+	/* Keyed on data-theme (set in <head>), so the icon is right before theme.ts sets aria-pressed. */
+	:global([data-theme='light']) .theme-toggle .icon-sun,
+	:global([data-theme='dark']) .theme-toggle .icon-moon {
 		display: none;
 	}
 </style>
