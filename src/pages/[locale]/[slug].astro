@@ -18,7 +18,7 @@ const { page } = Astro.props;
 const entry = page[locale];
 const { Content } = await render(entry);
 const { title, summary, projects } = entry.data;
-const mine = page.diagram.code.mine;
+const mine = page.diagrams.project.code.mine;
 ---
 
 <Base locale={locale} title={title} description={summary} slug={slug} wide>
@@ -28,7 +28,7 @@ const mine = page.diagram.code.mine;
 				<h1>{title}</h1>
 				<p class="summary">{summary}</p>
 			</div>
-			<StepPlayer diagram={page.diagram} locale={locale} />
+			<StepPlayer diagrams={page.diagrams} locale={locale} />
 		</div>
 		<div class="page after">
 			<div class="prose">

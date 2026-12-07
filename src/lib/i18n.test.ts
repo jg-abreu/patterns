@@ -29,3 +29,11 @@ test('play and pause labels for the step player', () => {
 	assert.equal(t('pt', 'pause'), 'Pausar');
 	assert.equal(t('en', 'pause'), 'Pause');
 });
+
+test('chapter names for the step player (spec 4)', () => {
+	assert.equal(t('pt', 'chapterStory'), 'A história');
+	assert.equal(t('en', 'chapterStory'), 'The story');
+	assert.equal(t('pt', 'chapterMine'), 'No meu projeto');
+	assert.equal(t('en', 'chapterMine'), 'In my project');
+	assert.ok(!('tabTheory' in en) && !('tabMine' in en), 'the old tab keys are gone');
+});

@@ -1,19 +1,19 @@
 import { getCollection, type CollectionEntry } from 'astro:content';
-import { validateDiagram } from './diagram/validate.ts';
-import type { Diagram } from './diagram/types.ts';
+import { validatePage } from './diagram/validate.ts';
+import type { PageDiagrams } from './diagram/types.ts';
 
 export type PageEntry = CollectionEntry<'pages'>;
 export interface Page {
 	slug: string;
 	pt: PageEntry;
 	en: PageEntry;
-	diagram: Diagram;
+	diagrams: PageDiagrams;
 }
 
 /** Every content page, sorted by `order`. Throws one error listing every problem found. */
 export async function loadAllPages(): Promise<Page[]> {
-	const diagrams = import.meta.glob<{ default: Diagram }>('/src/content/pages/[!_]*/diagram.ts', { eager: true });
-	const byDiagram = new Map<string, Diagram>();
+	const diagrams = import.meta.glob<{ default: PageDiagrams }>('/src/content/pages/[!_]*/diagram.ts', { eager: true });
+	const byDiagram = new Map<string, PageDiagrams>();
 	for (const [path, mod] of Object.entries(diagrams)) {
 		byDiagram.set(path.split('/').at(-2)!, mod.default);
 	}
@@ -37,12 +37,12 @@ export async function loadAllPages(): Promise<Page[]> {
 			continue;
 		}
 		try {
-			problems.push(...validateDiagram(diagram!, slug));
+			problems.push(...validatePage(diagram!, slug));
 		} catch (error) {
 			problems.push(`${slug}: diagram.ts is malformed: ${error instanceof Error ? error.message : String(error)}`);
 			continue;
 		}
-		pages.push({ slug, pt: pt!, en: en!, diagram: diagram! });
+		pages.push({ slug, pt: pt!, en: en!, diagrams: diagram! });
 	}
 
 	if (problems.length > 0) throw new Error(`Invalid content:\n${problems.join('\n')}`);

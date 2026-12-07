@@ -1,4 +1,4 @@
-import type { Diagram } from '../../../lib/diagram/types.ts';
+import type { Diagram, PageDiagrams } from '../../../lib/diagram/types.ts';
 
 // Theory: the textbook Observer, with the Pedido / Email / Estoque / NotaFiscal example.
 const theory = `interface Observador {
@@ -36,7 +36,7 @@ class NotaFiscal implements Observador {
 
 // Mine: ProfileCardCache.java lines 32-49 (refresh, onPublished, rerender). Relative line = file line - 31:
 // 1-9 refresh() (@Scheduled on 1), 11-12 onPublished (@TransactionalEventListener on 11), 14-18 rerender().
-const diagram: Diagram = {
+const project: Diagram = {
 	viewBox: [600, 400],
 	nodes: [
 		{
@@ -95,7 +95,7 @@ const diagram: Diagram = {
 			},
 			nodes: { cache: 'active' },
 			edges: { serve: 'flow' },
-			code: { theory: [1, 2, 3, 9], mine: [1, 2, 4, 5] },
+			code: { mine: [1, 2, 4, 5] },
 		},
 		{
 			title: { pt: 'Eu publico novas configurações', en: 'I publish new settings' },
@@ -106,7 +106,7 @@ const diagram: Diagram = {
 			nodes: { service: 'active' },
 			edges: { serve: 'static' },
 			labels: { service: { pt: 'publicado', en: 'published' } },
-			code: { theory: [11, 12] },
+			code: {},
 		},
 		{
 			title: { pt: 'O service anuncia o evento', en: 'The service announces an event' },
@@ -117,7 +117,7 @@ const diagram: Diagram = {
 			nodes: { service: 'done', events: 'active' },
 			edges: { publish: 'flow', serve: 'static' },
 			messages: [{ edge: 'publish', label: { pt: 'Published', en: 'Published' } }],
-			code: { theory: [13, 16, 17] },
+			code: {},
 		},
 		{
 			title: { pt: 'O Spring entrega depois do commit', en: 'Spring delivers it after the commit' },
@@ -128,7 +128,7 @@ const diagram: Diagram = {
 			nodes: { service: 'done', events: 'done', cache: 'active' },
 			edges: { publish: 'static', deliver: 'flow', serve: 'static' },
 			messages: [{ edge: 'deliver', label: { pt: 'onPublished', en: 'onPublished' } }],
-			code: { theory: [2, 17], mine: [11, 12] },
+			code: { mine: [11, 12] },
 		},
 		{
 			title: { pt: 'O cache gera o card v2', en: 'The cache renders card v2' },
@@ -148,11 +148,10 @@ const diagram: Diagram = {
 				cache: { pt: 'card v2', en: 'card v2' },
 				visitor: { pt: 'vê o card v2', en: 'sees card v2' },
 			},
-			code: { theory: [22, 26, 30], mine: [12, 14, 16, 17] },
+			code: { mine: [12, 14, 16, 17] },
 		},
 	],
 	code: {
-		theory: { lang: 'java', source: theory },
 		mine: {
 			repo: 'portfolio',
 			commit: '98e2ddbb47a6c31080db78c0a47aa60650588421',
@@ -163,4 +162,13 @@ const diagram: Diagram = {
 	},
 };
 
-export default diagram;
+// Transitional story chapter: the old Theory walkthrough (same scene, theory code only).
+const theoryLines = [[1, 2, 3, 9], [11, 12], [13, 16, 17], [2, 17], [22, 26, 30]];
+const story: Diagram = {
+	...project,
+	steps: project.steps.map((s, i) => ({ ...s, code: { theory: theoryLines[i] } })),
+	code: { theory: { lang: 'java', source: theory } },
+};
+
+const page: PageDiagrams = { story, project };
+export default page;

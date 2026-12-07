@@ -1,4 +1,4 @@
-import type { Diagram, L10n } from './types.ts';
+import type { Diagram, L10n, PageDiagrams } from './types.ts';
 import { minTokenNodeHeight } from './motion.ts';
 import { appearSteps } from './step-state.ts';
 
@@ -87,7 +87,8 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
       mineLines = end - start + 1;
     }
   }
-  const theoryLines = lineCount(d.code.theory.source);
+  const theory = d.code.theory;
+  const theoryLines = theory ? lineCount(theory.source) : 0;
 
   // Steps
   if (d.steps.length === 0) err('diagram has no steps');
@@ -120,9 +121,14 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
         err(`${at} token "${id}" slot ${place.slot} must be a non-negative integer`);
       }
     }
-    for (const line of s.code.theory ?? []) {
-      if (!Number.isInteger(line) || line < 1 || line > theoryLines) {
-        err(`${at} highlights theory line ${line}, but theory has ${theoryLines} lines`);
+    const theoryHighlights = s.code.theory ?? [];
+    if (theoryHighlights.length > 0 && !theory) {
+      err(`${at} uses code.theory but the diagram has no code.theory`);
+    } else if (theory) {
+      for (const line of theoryHighlights) {
+        if (!Number.isInteger(line) || line < 1 || line > theoryLines) {
+          err(`${at} highlights theory line ${line}, but theory has ${theoryLines} lines`);
+        }
       }
     }
     const mineHighlights = s.code.mine ?? [];
@@ -176,6 +182,34 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
     const min = minTokenNodeHeight(Boolean(n.sublabel) || relabeled.has(n.id));
     if (n.h < min) err(`node "${n.id}" too short for tokens (min h ${min})`);
   }
+
+  return errors;
+}
+
+/**
+ * A page's two chapters (spec 4 and 7.2): each one is validated by the usual rules, with the
+ * chapter in the error prefix ("observer/story: ..."). The story shows only the didactic code
+ * (code.theory) and the project only the real snippet (code.mine).
+ */
+export function validatePage(p: PageDiagrams, slug: string): string[] {
+  if (!p || typeof p !== 'object' || !p.story || !p.project) {
+    return [`${slug}: diagram.ts must export default { story, project }`];
+  }
+  const story = `${slug}/story`;
+  const project = `${slug}/project`;
+  const errors = [...validateDiagram(p.story, story), ...validateDiagram(p.project, project)];
+
+  if (!p.story.code.theory) errors.push(`${story}: the story needs code.theory`);
+  if (p.story.code.mine) errors.push(`${story}: the story cannot have code.mine (that is the project chapter)`);
+  p.story.steps.forEach((s, i) => {
+    if (s.code.mine) errors.push(`${story}: step ${i + 1} uses code.mine; the story only highlights code.theory`);
+  });
+
+  if (!p.project.code.mine) errors.push(`${project}: the project needs code.mine`);
+  if (p.project.code.theory) errors.push(`${project}: the project cannot have code.theory (that is the story chapter)`);
+  p.project.steps.forEach((s, i) => {
+    if (s.code.theory) errors.push(`${project}: step ${i + 1} uses code.theory; the project only highlights code.mine`);
+  });
 
   return errors;
 }

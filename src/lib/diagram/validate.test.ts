@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateDiagram } from './validate.ts';
-import type { Diagram } from './types.ts';
+import { validateDiagram, validatePage } from './validate.ts';
+import type { Diagram, PageDiagrams } from './types.ts';
 
 const COMMIT = 'a'.repeat(40);
 
@@ -236,4 +236,74 @@ test('appearAt cannot be later than a citation of the element (every citation ki
       `${name}: ${errs.join('\n')}`,
     );
   }
+});
+
+// Two chapters per page (spec 4 and 7.2): the story has only theory code, the project only mine.
+function pageFixture(): PageDiagrams {
+  const story = fixture();
+  delete story.code.mine;
+  for (const s of story.steps) delete s.code.mine;
+  const project = fixture();
+  delete project.code.theory;
+  for (const s of project.steps) delete s.code.theory;
+  return { story, project };
+}
+
+const runPage = (mut: (p: PageDiagrams) => void) => {
+  const p = pageFixture();
+  mut(p);
+  return validatePage(p, 'demo');
+};
+
+test('validatePage accepts a valid story and project pair', () => {
+  assert.deepEqual(validatePage(pageFixture(), 'demo'), []);
+});
+
+test('validatePage: the story cannot have code.mine', () => {
+  const errs = runPage((p) => { p.story.code.mine = { repo: 'portfolio', path: 'src/x.ts', commit: COMMIT, lines: [10, 14], lang: 'ts' }; });
+  assert.ok(errs.some((e) => e.startsWith('demo/story: ') && e.includes('code.mine')), errs.join('\n'));
+});
+
+test('validatePage: a story step cannot use code.mine', () => {
+  const errs = runPage((p) => { p.story.steps[1].code.mine = [1]; });
+  assert.ok(errs.some((e) => e.startsWith('demo/story: ') && e.includes('step 2') && e.includes('code.mine')), errs.join('\n'));
+});
+
+test('validatePage: the story needs code.theory', () => {
+  const errs = runPage((p) => { delete p.story.code.theory; for (const s of p.story.steps) delete s.code.theory; });
+  assert.ok(errs.some((e) => e.startsWith('demo/story: ') && e.includes('code.theory')), errs.join('\n'));
+});
+
+test('validatePage: the project needs code.mine', () => {
+  const errs = runPage((p) => { delete p.project.code.mine; for (const s of p.project.steps) delete s.code.mine; });
+  assert.ok(errs.some((e) => e.startsWith('demo/project: ') && e.includes('code.mine')), errs.join('\n'));
+});
+
+test('validatePage: a project step cannot use code.theory', () => {
+  const errs = runPage((p) => { p.project.steps[0].code.theory = [1]; });
+  assert.ok(errs.some((e) => e.startsWith('demo/project: ') && e.includes('step 1') && e.includes('code.theory')), errs.join('\n'));
+});
+
+test('validatePage: the project cannot have code.theory', () => {
+  const errs = runPage((p) => { p.project.code.theory = { lang: 'java', source: 'x\n' }; });
+  assert.ok(errs.some((e) => e.startsWith('demo/project: ') && e.includes('code.theory')), errs.join('\n'));
+});
+
+test('validatePage: each chapter reports its own errors with its prefix', () => {
+  const errs = runPage((p) => { p.story.edges[0].from = 'x'; p.project.nodes[1].id = 'a'; });
+  assert.ok(errs.some((e) => e.startsWith('demo/story: ') && e.includes('edge "e1"')), errs.join('\n'));
+  assert.ok(errs.some((e) => e.startsWith('demo/project: ') && e.includes('duplicate node id "a"')), errs.join('\n'));
+  assert.ok(errs.every((e) => e.startsWith('demo/story: ') || e.startsWith('demo/project: ')), errs.join('\n'));
+});
+
+test('validatePage: a module that is not { story, project } is an error, not a crash', () => {
+  const errs = validatePage(fixture() as unknown as PageDiagrams, 'demo');
+  assert.ok(errs.some((e) => e.startsWith('demo: ') && e.includes('story') && e.includes('project')), errs.join('\n'));
+});
+
+test('validateDiagram: a diagram without code.theory skips the theory line check', () => {
+  const errs = run((d) => { delete d.code.theory; for (const s of d.steps) delete s.code.theory; });
+  assert.deepEqual(errs, []);
+  const used = run((d) => { delete d.code.theory; });
+  assert.ok(used.some((e) => e.includes('step 1') && e.includes('code.theory')), used.join('\n'));
 });

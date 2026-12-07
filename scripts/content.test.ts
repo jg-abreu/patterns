@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
-import { validateDiagram } from '../src/lib/diagram/validate.ts';
+import { validatePage } from '../src/lib/diagram/validate.ts';
 
 const pagesDir = fileURLToPath(new URL('../src/content/pages/', import.meta.url));
 
@@ -31,7 +31,7 @@ for (const slug of slugs) {
 		let errors: string[];
 		try {
 			const mod = await import(pathToFileURL(dir + 'diagram.ts').href);
-			errors = validateDiagram(mod.default, slug);
+			errors = validatePage(mod.default, slug);
 		} catch (error) {
 			errors = [`${slug}: diagram.ts is malformed: ${error instanceof Error ? error.message : String(error)}`];
 		}

@@ -67,5 +67,12 @@ export interface Diagram {
   edges: DiagramEdge[];
   tokens?: DiagramToken[];
   steps: Step[];
-  code: { theory: { lang: string; source: string }; mine?: MineRef };
+  /** The story chapter has only `theory`; the project chapter only `mine` (spec 7.2). */
+  code: { theory?: { lang: string; source: string }; mine?: MineRef };
+}
+
+/** What every page's diagram.ts exports by default: its two animated chapters (spec 4). */
+export interface PageDiagrams {
+  story: Diagram;
+  project: Diagram;
 }

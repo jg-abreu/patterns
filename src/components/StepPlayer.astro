@@ -1,41 +1,34 @@
 ---
-// Step-by-step diagram player (layout "C": diagram + controls on the left, narration and the
-// Theory / In-my-project code tabs on the right). The HTML is the first step with every node and
-// edge drawn (the script hides those that enter later, spec 7.8 item 7), plus an
-// ordered list of every step, so it reads fine without JavaScript; step-player.ts takes over in the
-// browser and hides that list.
+// Step-by-step diagram player with two chapters (spec 4): "The story" (an invented scene, with the
+// didactic Java code) and "In my project" (the real system, with the pinned GitHub snippet). Each
+// chapter has its own SVG, code pane and ordered list of steps; the HTML is each chapter's first
+// step with every node and edge drawn, so without JavaScript both chapters read in sequence.
+// step-player.ts takes over in the browser: it shows one chapter at a time on the stage (layout
+// "C": chapter selector on top, diagram + controls on the left, narration + code on the right),
+// hides the lists and hides what has not entered the scene yet (spec 7.8 item 7).
 import { fitTokenLabel, LABEL_DY_PLAIN, LABEL_DY_WITH_SUB, SUBLABEL_DY, tokenLayout } from '../lib/diagram/motion.ts';
-import { computeStepState } from '../lib/diagram/step-state.ts';
-import type { Diagram, DiagramNode } from '../lib/diagram/types.ts';
+import { computeStepState, type CodeTab } from '../lib/diagram/step-state.ts';
+import type { Diagram, DiagramNode, PageDiagrams } from '../lib/diagram/types.ts';
 import { t, type Locale } from '../lib/i18n.ts';
-import { fetchSnippet } from '../lib/snippets.ts';
+import { fetchSnippet, githubBlobUrl } from '../lib/snippets.ts';
 import CodePane from './CodePane.astro';
 
 interface Props {
-	diagram: Diagram;
+	diagrams: PageDiagrams;
 	locale: Locale;
 }
 
-const { diagram, locale } = Astro.props;
+const { diagrams, locale } = Astro.props;
 
-// Build-time fetch; any failure throws and fails the build (a broken snippet must never ship).
-const mine = diagram.code.mine ? { ref: diagram.code.mine, ...(await fetchSnippet(diagram.code.mine)) } : undefined;
-
-const first = computeStepState(diagram, 0, locale, 'theory');
-const firstMine = computeStepState(diagram, 0, locale, 'mine');
-
-// Deterministic id prefix (same HTML on every build) for the arrow marker and the code panes.
-const json = JSON.stringify(diagram);
+// Deterministic id prefix (same HTML on every build) for the arrow markers, tabs and panes.
+const json = JSON.stringify(diagrams);
 let hash = 2166136261;
 for (let i = 0; i < json.length; i++) hash = Math.imul(hash ^ json.charCodeAt(i), 16777619);
 const uid = `sp-${(hash >>> 0).toString(36)}`;
 // Inside <script type="application/json">, only "<" can break out of the element.
 const payload = json.replace(/</g, '\\u003c');
 
-// Ids that some step relabels: they need a text element even with no initial label.
-const relabeled = new Set(diagram.steps.flatMap((s) => Object.keys(s.labels ?? {})));
-
-const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
+const r = (v: number) => Math.round(v * 10) / 10;
 const center = (n: DiagramNode) => ({ x: n.x + n.w / 2, y: n.y + n.h / 2 });
 /** Where the ray from the node's center towards (tx, ty) leaves its box. */
 function exit(n: DiagramNode, tx: number, ty: number) {
@@ -46,180 +39,226 @@ function exit(n: DiagramNode, tx: number, ty: number) {
 	const k = Math.min(dx === 0 ? Infinity : n.w / 2 / Math.abs(dx), dy === 0 ? Infinity : n.h / 2 / Math.abs(dy));
 	return { x: c.x + dx * k, y: c.y + dy * k };
 }
-const r = (v: number) => Math.round(v * 10) / 10;
 
-const edges = diagram.edges.map((e) => {
-	const a = byId.get(e.from)!;
-	const b = byId.get(e.to)!;
-	const ca = center(a);
-	const cb = center(b);
-	const len = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1;
-	// `curve` bends the arrow sideways by that many units at its middle.
-	const bend = e.curve ?? 0;
-	const q = {
-		x: (ca.x + cb.x) / 2 - ((cb.y - ca.y) / len) * bend,
-		y: (ca.y + cb.y) / 2 + ((cb.x - ca.x) / len) * bend,
+/** Everything one chapter's markup needs, computed at build time. */
+async function chapter(key: 'story' | 'project', diagram: Diagram, tab: CodeTab, label: string) {
+	const first = computeStepState(diagram, 0, locale, tab);
+	// Ids that some step relabels: they need a text element even with no initial label.
+	const relabeled = new Set(diagram.steps.flatMap((s) => Object.keys(s.labels ?? {})));
+	const byId = new Map(diagram.nodes.map((n) => [n.id, n]));
+	const edges = diagram.edges.map((e) => {
+		const a = byId.get(e.from)!;
+		const b = byId.get(e.to)!;
+		const ca = center(a);
+		const cb = center(b);
+		const len = Math.hypot(cb.x - ca.x, cb.y - ca.y) || 1;
+		// `curve` bends the arrow sideways by that many units at its middle.
+		const bend = e.curve ?? 0;
+		const q = {
+			x: (ca.x + cb.x) / 2 - ((cb.y - ca.y) / len) * bend,
+			y: (ca.y + cb.y) / 2 + ((cb.x - ca.x) / len) * bend,
+		};
+		const s = exit(a, q.x, q.y);
+		const t2 = exit(b, q.x, q.y);
+		const d = bend
+			? `M${r(s.x)} ${r(s.y)}Q${r(q.x)} ${r(q.y)} ${r(t2.x)} ${r(t2.y)}`
+			: `M${r(s.x)} ${r(s.y)}L${r(t2.x)} ${r(t2.y)}`;
+		// Midpoint of the curve (t = 0.5), where the label sits.
+		const mid = { x: 0.25 * s.x + 0.5 * q.x + 0.25 * t2.x, y: 0.25 * s.y + 0.5 * q.y + 0.25 * t2.y };
+		return { id: e.id, d, mid, hasLabel: Boolean(e.label) || relabeled.has(e.id) };
+	});
+
+	// Code: the story shows the didactic code, the project the pinned snippet. A build-time fetch
+	// failure throws and fails the build (a broken snippet must never ship).
+	let code: { source: string; lang: string };
+	let source: { url: string; text: string } | undefined;
+	if (tab === 'mine') {
+		const ref = diagram.code.mine;
+		if (!ref) throw new Error(`${key}: the project chapter needs code.mine`);
+		const snippet = await fetchSnippet(ref);
+		code = { source: snippet.code, lang: ref.lang };
+		source = { url: githubBlobUrl(ref), text: `${ref.repo}/${ref.path}#L${ref.lines[0]}-L${ref.lines[1]}` };
+	} else {
+		const theory = diagram.code.theory;
+		if (!theory) throw new Error(`${key}: the story chapter needs code.theory`);
+		code = theory;
+	}
+
+	return {
+		key,
+		label,
+		diagram,
+		first,
+		relabeled,
+		edges,
+		code,
+		source,
+		// Tokens are drawn where step 1 puts them; the ones it hides are drawn hidden (no JavaScript
+		// shows exactly step 1). The player moves them with a CSS transform.
+		tokens: tokenLayout(diagram, first.tokens),
+		nodeClass: (id: string) => (first.nodes[id] === 'idle' ? 'node' : `node is-${first.nodes[id]}`),
+		edgeClass: (id: string) => (first.edges[id] === 'idle' ? 'edge' : `edge is-${first.edges[id]}`),
+		id: `${uid}-${key}`,
 	};
-	const s = exit(a, q.x, q.y);
-	const t2 = exit(b, q.x, q.y);
-	const d = bend
-		? `M${r(s.x)} ${r(s.y)}Q${r(q.x)} ${r(q.y)} ${r(t2.x)} ${r(t2.y)}`
-		: `M${r(s.x)} ${r(s.y)}L${r(t2.x)} ${r(t2.y)}`;
-	// Midpoint of the curve (t = 0.5), where the label sits.
-	const mid = { x: 0.25 * s.x + 0.5 * q.x + 0.25 * t2.x, y: 0.25 * s.y + 0.5 * q.y + 0.25 * t2.y };
-	return { id: e.id, d, mid, hasLabel: Boolean(e.label) || relabeled.has(e.id) };
-});
+}
 
-const nodeClass = (id: string) => (first.nodes[id] === 'idle' ? 'node' : `node is-${first.nodes[id]}`);
-const edgeClass = (id: string) => (first.edges[id] === 'idle' ? 'edge' : `edge is-${first.edges[id]}`);
-const [vw, vh] = diagram.viewBox;
-// Tokens are drawn where step 1 puts them; the ones it hides are drawn hidden (no JavaScript
-// shows exactly step 1). The player moves them with a CSS transform.
-const firstTokens = tokenLayout(diagram, first.tokens);
-const total = diagram.steps.length;
+const chapters = [
+	await chapter('story', diagrams.story, 'theory', t(locale, 'chapterStory')),
+	await chapter('project', diagrams.project, 'mine', t(locale, 'chapterMine')),
+];
+const stepOf = t(locale, 'stepOf');
+const countText = (label: string, n: number, total: number) =>
+	`${label} · ${stepOf.replace('{n}', String(n)).replace('{total}', String(total))}`;
 ---
 
 <section
 	class="player"
 	data-step-player
 	data-locale={locale}
-	data-step-of={t(locale, 'stepOf')}
+	data-step-of={stepOf}
 	tabindex="-1"
 >
-	<script type="application/json" data-diagram set:html={payload} />
+	<script type="application/json" data-diagrams set:html={payload} />
 
-	<div class="canvas">
-		<svg class="diagram" viewBox={`0 0 ${vw} ${vh}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
-			<defs>
-				<marker id={`${uid}-arrow`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-					<path d="M0 0L10 5L0 10z" class="arrow-head"></path>
-				</marker>
-			</defs>
-			{
-				edges.map((e) => (
-					<g class={edgeClass(e.id)} data-edge={e.id}>
-						<path d={e.d} marker-end={`url(#${uid}-arrow)`} />
-						{e.hasLabel && (
-							<text class="edge-label" x={r(e.mid.x)} y={r(e.mid.y - 6)} text-anchor="middle" data-edge-label={e.id}>
-								{first.edgeLabels[e.id] ?? ''}
-							</text>
-						)}
-					</g>
-				))
-			}
-			{
-				diagram.nodes.map((n) => {
-					const c = center(n);
-					const sub = Boolean(n.sublabel) || relabeled.has(n.id);
-					return (
-						<g class={nodeClass(n.id)} data-node={n.id} data-kind={n.kind}>
-							<rect x={n.x} y={n.y} width={n.w} height={n.h} rx="10" />
-							<text class="node-label" x={r(c.x)} y={r(sub ? c.y + LABEL_DY_WITH_SUB : c.y + LABEL_DY_PLAIN)} text-anchor="middle">
-								{n.label[locale]}
-							</text>
-							{sub && (
-								<text class="node-sublabel" x={r(c.x)} y={r(c.y + SUBLABEL_DY)} text-anchor="middle" data-label={n.id}>
-									{first.nodeLabels[n.id] ?? ''}
+	<div class="chapters" role="tablist" aria-label={t(locale, 'chapters')} data-chapter-tabs hidden>
+		{
+			chapters.map((c, i) => (
+				<button
+					type="button"
+					role="tab"
+					class="chapter-tab"
+					id={`${c.id}-tab`}
+					data-chapter-tab={c.key}
+					aria-selected={i === 0 ? 'true' : 'false'}
+					aria-controls={c.id}
+					tabindex={i === 0 ? '0' : '-1'}
+				>
+					<span class="chapter-num" aria-hidden="true">{i + 1}</span>
+					{c.label}
+				</button>
+			))
+		}
+	</div>
+
+	<div class="narration" data-narration aria-live="polite" hidden>
+		<strong data-title>{chapters[0].first.title}</strong>
+		<p data-text>{chapters[0].first.text}</p>
+	</div>
+
+	{
+		chapters.map((c) => (
+			<div class="chapter" id={c.id} data-chapter={c.key} data-label={c.label} aria-labelledby={`${c.id}-tab`}>
+				<h2 class="chapter-title">{c.label}</h2>
+
+				<svg
+					class="diagram"
+					viewBox={`0 0 ${c.diagram.viewBox[0]} ${c.diagram.viewBox[1]}`}
+					preserveAspectRatio="xMidYMid meet"
+					aria-hidden="true"
+					focusable="false"
+				>
+					<defs>
+						<marker id={`${c.id}-arrow`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+							<path d="M0 0L10 5L0 10z" class="arrow-head" />
+						</marker>
+					</defs>
+					{c.edges.map((e) => (
+						<g class={c.edgeClass(e.id)} data-edge={e.id}>
+							<path d={e.d} marker-end={`url(#${c.id}-arrow)`} />
+							{e.hasLabel && (
+								<text class="edge-label" x={r(e.mid.x)} y={r(e.mid.y - 6)} text-anchor="middle" data-edge-label={e.id}>
+									{c.first.edgeLabels[e.id] ?? ''}
 								</text>
 							)}
 						</g>
-					);
-				})
-			}
-			<g data-tokens>
-				{
-					(diagram.tokens ?? []).map((tk) => {
-						const box = firstTokens[tk.id];
-						const w = box?.w ?? 48;
-						const label = tk.label[locale];
+					))}
+					{c.diagram.nodes.map((n) => {
+						const p = center(n);
+						const sub = Boolean(n.sublabel) || c.relabeled.has(n.id);
 						return (
-							<g
-								class={box ? 'token' : 'token is-hidden'}
-								data-token={tk.id}
-								data-token-label={label}
-								data-kind={tk.kind}
-								style={box ? `transform:translate(${r(box.x)}px, ${r(box.y)}px)` : undefined}
-							>
-								<rect width={r(w)} height="20" rx="10" />
-								<text x={r(w / 2)} y="14" text-anchor="middle">
-									{fitTokenLabel(label, w)}
+							<g class={c.nodeClass(n.id)} data-node={n.id} data-kind={n.kind}>
+								<rect x={n.x} y={n.y} width={n.w} height={n.h} rx="10" />
+								<text class="node-label" x={r(p.x)} y={r(sub ? p.y + LABEL_DY_WITH_SUB : p.y + LABEL_DY_PLAIN)} text-anchor="middle">
+									{n.label[locale]}
 								</text>
+								{sub && (
+									<text class="node-sublabel" x={r(p.x)} y={r(p.y + SUBLABEL_DY)} text-anchor="middle" data-label={n.id}>
+										{c.first.nodeLabels[n.id] ?? ''}
+									</text>
+								)}
 							</g>
 						);
-					})
-				}
-			</g>
-			<g data-messages></g>
-		</svg>
+					})}
+					<g data-tokens>
+						{(c.diagram.tokens ?? []).map((tk) => {
+							const box = c.tokens[tk.id];
+							const w = box?.w ?? 48;
+							const label = tk.label[locale];
+							return (
+								<g
+									class={box ? 'token' : 'token is-hidden'}
+									data-token={tk.id}
+									data-token-label={label}
+									data-kind={tk.kind}
+									style={box ? `transform:translate(${r(box.x)}px, ${r(box.y)}px)` : undefined}
+								>
+									<rect width={r(w)} height="20" rx="10" />
+									<text x={r(w / 2)} y="14" text-anchor="middle">
+										{fitTokenLabel(label, w)}
+									</text>
+								</g>
+							);
+						})}
+					</g>
+					<g data-messages />
+				</svg>
 
-		<div class="controls" data-controls hidden>
-			<button type="button" class="btn" data-prev disabled>← {t(locale, 'prev')}</button>
-			<button type="button" class="btn btn-next" data-next disabled={!first.canNext}>{t(locale, 'next')} →</button>
-			<button
-				type="button"
-				class="btn btn-play"
-				data-play
-				aria-pressed="false"
-				data-play-label={`▶︎ ${t(locale, 'play')}`}
-				data-pause-label={`⏸︎ ${t(locale, 'pause')}`}
-			>{`▶︎ ${t(locale, 'play')}`}</button>
-			<span class="dots" aria-hidden="true">
-				{diagram.steps.map((_, i) => <span class={i === 0 ? 'on' : undefined} data-dot />)}
-			</span>
-			<span class="count" data-count>
-				{t(locale, 'stepOf').replace('{n}', '1').replace('{total}', String(total))}
-			</span>
-		</div>
-	</div>
-
-	<div class="side">
-		<div class="narration" data-narration aria-live="polite" hidden>
-			<strong data-title>{first.title}</strong>
-			<p data-text>{first.text}</p>
-		</div>
-
-		{
-			mine && (
-				<div class="tabs" role="group" data-tabs hidden>
-					<button type="button" class="tab" data-tab="theory" aria-pressed="true" aria-controls={`${uid}-theory`}>
-						{t(locale, 'tabTheory')}
-					</button>
-					<button type="button" class="tab" data-tab="mine" aria-pressed="false" aria-controls={`${uid}-mine`}>
-						{t(locale, 'tabMine')}
-					</button>
+				<div class="pane" data-pane>
+					<CodePane code={c.code.source} lang={c.code.lang} id={`${c.id}-code`} highlight={c.first.lines} />
+					{c.source && (
+						<p class="source">
+							<a href={c.source.url}>{t(locale, 'viewOnGitHub')} ↗</a>
+							<code>{c.source.text}</code>
+						</p>
+					)}
 				</div>
-			)
-		}
 
-		<div class="pane" data-pane="theory">
-			{mine && <p class="pane-caption">{t(locale, 'tabTheory')}</p>}
-			<CodePane code={diagram.code.theory.source} lang={diagram.code.theory.lang} id={`${uid}-theory`} highlight={first.lines} />
-		</div>
+				<ol class="steps" data-steps>
+					{c.diagram.steps.map((s) => (
+						<li>
+							<strong>{s.title[locale]}</strong>
+							<p>{s.text[locale]}</p>
+						</li>
+					))}
+				</ol>
+			</div>
+		))
+	}
 
+	<div class="controls" data-controls hidden>
+		<button type="button" class="btn" data-prev disabled>← {t(locale, 'prev')}</button>
+		<button type="button" class="btn btn-next" data-next>{t(locale, 'next')} →</button>
+		<button
+			type="button"
+			class="btn btn-play"
+			data-play
+			aria-pressed="false"
+			data-play-label={`▶︎ ${t(locale, 'play')}`}
+			data-pause-label={`⏸︎ ${t(locale, 'pause')}`}
+		>{`▶︎ ${t(locale, 'play')}`}</button>
 		{
-			mine && (
-				<div class="pane" data-pane="mine">
-					<p class="pane-caption">{t(locale, 'tabMine')}</p>
-					<CodePane code={mine.code} lang={mine.ref.lang} id={`${uid}-mine`} highlight={firstMine.lines} />
-					<p class="source">
-						<a href={mine.url}>{t(locale, 'viewOnGitHub')} ↗</a>
-						<code>{mine.ref.repo}/{mine.ref.path}#L{mine.ref.lines[0]}-L{mine.ref.lines[1]}</code>
-					</p>
-				</div>
-			)
-		}
-	</div>
-
-	<ol class="steps" data-steps>
-		{
-			diagram.steps.map((s) => (
-				<li>
-					<strong>{s.title[locale]}</strong>
-					<p>{s.text[locale]}</p>
-				</li>
+			chapters.map((c, ci) => (
+				<span class="dots" aria-hidden="true" data-dots={c.key} hidden={ci !== 0}>
+					{c.diagram.steps.map((_, i) => (
+						<span class={ci === 0 && i === 0 ? 'on' : undefined} data-dot />
+					))}
+				</span>
 			))
 		}
-	</ol>
+		<span class="count" data-count>
+			{countText(chapters[0].label, 1, chapters[0].diagram.steps.length)}
+		</span>
+	</div>
 </section>
 
 <script>
@@ -229,10 +268,6 @@ const total = diagram.steps.length;
 <style>
 	.player {
 		--sp-done: #16a34a;
-		display: grid;
-		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-		gap: 1.25rem;
-		align-items: start;
 	}
 
 	.player:focus {
@@ -243,22 +278,33 @@ const total = diagram.steps.length;
 		display: none !important;
 	}
 
-	/* Stacked: diagram, controls, narration, code; each part as tall as its content. */
-	@media (max-width: 759.98px) {
-		.player {
-			grid-template-columns: minmax(0, 1fr);
-		}
+	/*
+	 * Without JavaScript: the chapters one after the other, each one with its diagram and code side
+	 * by side (stacked on narrow screens) and its full list of steps below.
+	 */
+	.chapter {
+		display: grid;
+		grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+		grid-template-areas:
+			'title title'
+			'diagram code'
+			'steps steps';
+		gap: 1.25rem;
+		align-items: start;
 	}
 
-	.canvas,
-	.side {
-		display: flex;
-		flex-direction: column;
-		gap: 0.75rem;
-		min-width: 0;
+	.chapter + .chapter {
+		margin-top: 2.5rem;
+	}
+
+	.chapter-title {
+		grid-area: title;
+		margin: 0;
+		font-size: 1.2rem;
 	}
 
 	.diagram {
+		grid-area: diagram;
 		display: block;
 		width: 100%;
 		height: auto;
@@ -269,36 +315,90 @@ const total = diagram.steps.length;
 		font-family: var(--font-sans);
 	}
 
+	.pane {
+		grid-area: code;
+		min-width: 0;
+	}
+
+	.steps {
+		grid-area: steps;
+	}
+
+	.chapters {
+		grid-area: tabs;
+	}
+
+	.narration {
+		grid-area: narration;
+	}
+
+	.controls {
+		grid-area: controls;
+	}
+
+	@media (max-width: 759.98px) {
+		.chapter {
+			grid-template-columns: minmax(0, 1fr);
+			grid-template-areas: 'title' 'diagram' 'code' 'steps';
+		}
+	}
+
+	/*
+	 * With JavaScript: one chapter at a time on the stage. The active chapter's box disappears
+	 * (display: contents) so its diagram and code pane sit in the player's grid, next to the
+	 * shared selector, narration and controls; the other chapter is [hidden].
+	 * Stacked (below 760px): selector, diagram, controls, narration, code; each as tall as its content.
+	 */
+	.player.is-enhanced {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-areas: 'tabs' 'diagram' 'controls' 'narration' 'code';
+		gap: 0.75rem 1.25rem;
+		align-items: start;
+	}
+
+	.player.is-enhanced .chapter {
+		display: contents;
+	}
+
+	.player.is-enhanced .chapter-title,
+	.player.is-enhanced .steps {
+		display: none;
+	}
+
 	/*
 	 * Full-screen stage (spec 4, addendum), only with JavaScript: the page gives the player a fixed
-	 * height (the rest of the screen) and every column fills it. The diagram panel grows to the
-	 * column, the SVG scales inside it (meet, centered) and the controls sit under it. On the right
-	 * the narration takes its own height and the code pane everything left, scrolling inside.
+	 * height (the rest of the screen). The selector runs along the top; under it, the diagram fills
+	 * the left column down to the controls (the SVG scales inside it, meet, centered), and on the
+	 * right the narration takes its own height and the code pane everything left, scrolling inside.
+	 * step-player.ts sets the column widths from the active diagram's aspect ratio.
 	 */
 	@media (min-width: 760px) {
 		.player.is-enhanced {
-			/* Controls, narration and tabs grow a little on big screens, like the diagram. */
+			/* Controls, narration and the selector grow a little on big screens, like the diagram. */
 			font-size: clamp(1rem, 0.85rem + 0.25vw, 1.2rem);
 			grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-			grid-template-rows: minmax(0, 1fr);
+			grid-template-rows: auto auto minmax(0, 1fr) auto;
+			grid-template-areas:
+				'tabs tabs'
+				'diagram narration'
+				'diagram code'
+				'controls code';
 			align-items: stretch;
 			min-height: 0;
 		}
 
-		.player.is-enhanced .canvas,
-		.player.is-enhanced .side {
+		.player.is-enhanced .diagram {
+			height: 100%;
 			min-height: 0;
 		}
 
-		.player.is-enhanced .diagram {
-			flex: 1 1 0;
-			min-height: 0;
-			height: 100%;
+		.player.is-enhanced .controls {
+			align-self: end;
 		}
 
 		.player.is-enhanced .pane:not([hidden]) {
 			display: flex;
-			flex: 1 1 0;
 			flex-direction: column;
 			min-height: 0;
 		}
@@ -310,8 +410,6 @@ const total = diagram.steps.length;
 			/* The diagram scales with the screen; the code and narration follow, within limits. */
 			font-size: clamp(0.8rem, 0.55rem + 0.35vw, 1.05rem);
 		}
-
-
 	}
 
 	/* Nodes */
@@ -583,39 +681,51 @@ const total = diagram.steps.length;
 		font-size: 0.95em;
 	}
 
-	.tabs {
+	/* Chapter selector (ARIA tabs): "1 The story", "2 In my project". */
+	.chapters {
 		display: flex;
-		gap: 0.25rem;
+		flex-wrap: wrap;
+		gap: 0.4rem;
 	}
 
-	.tab {
-		padding: 0.3rem 0.85rem;
+	.chapter-tab {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.35rem 0.95rem 0.35rem 0.4rem;
 		background: var(--surface);
 		border: 1px solid var(--line);
 		border-radius: 999px;
 		color: var(--fg-muted);
 		font: inherit;
-		font-size: 0.8em;
+		font-size: 0.85em;
 		font-weight: 600;
 		cursor: pointer;
 	}
 
-	.tab[aria-pressed='true'] {
+	.chapter-num {
+		display: inline-grid;
+		place-items: center;
+		width: 1.45em;
+		height: 1.45em;
+		background: var(--surface-2);
+		border-radius: 50%;
+		font-size: 0.85em;
+	}
+
+	.chapter-tab[aria-selected='true'] {
 		background: var(--accent);
 		border-color: var(--accent);
 		color: var(--on-accent);
 	}
 
-	.pane-caption {
-		margin: 0 0 0.35rem;
-		color: var(--fg-muted);
-		font-size: 0.8rem;
-		font-weight: 600;
+	.chapter-tab[aria-selected='true'] .chapter-num {
+		background: color-mix(in srgb, var(--on-accent) 22%, transparent);
 	}
 
-	/* With JavaScript the tabs name the panes. */
-	.player.is-enhanced .pane-caption {
-		display: none;
+	.chapter-tab:focus-visible {
+		outline: 2px solid var(--brand);
+		outline-offset: 2px;
 	}
 
 	.source {
@@ -639,7 +749,6 @@ const total = diagram.steps.length;
 
 	/* Without JavaScript: every step, in order. */
 	.steps {
-		grid-column: 1 / -1;
 		margin: 0;
 		padding-left: 1.25rem;
 	}
