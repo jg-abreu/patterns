@@ -180,6 +180,15 @@ O player mostra, além do *onde*, **o que viaja e o que muda de lugar**. Tudo em
 5. **Movimento reduzido.** Com `prefers-reduced-motion: reduce`, nada viaja nem conta: mensagens, fichas e números aparecem direto no estado final. O ▶ continua funcionando.
 6. **Sem JS.** O SVG mostra o passo 1 com as fichas nas posições dele, e a lista de passos continua completa.
 
+7. **Revelação progressiva** (adendo, pedido do João: "sem seta antes da hora", "no final deixa tudo").
+   - Cada caixa e cada seta só aparecem a partir do passo em que entram em cena. Antes disso, não aparecem: nada de caixa apagada ou seta tracejada esperando.
+   - O passo de entrada (1-based) é calculado: o primeiro passo que cita o elemento em `nodes`, `edges`, `labels`, `messages` ou `tokens.at`. Uma seta entra no máximo entre o próprio passo e o das duas caixas. Uma caixa entra no mínimo entre o próprio passo e o de qualquer seta ligada a ela.
+   - O autor pode forçar com `appearAt?: number` na caixa ou na seta.
+   - **No último passo tudo fica visível**, inclusive o que nunca foi citado.
+   - Ao entrar, a caixa faz fade com um leve aumento de escala, e a seta se desenha da origem ao destino, com o rótulo fazendo fade junto. Uma mensagem do mesmo passo só sai depois que a seta terminou de se desenhar.
+   - Ao voltar, somem os elementos que ainda não entraram. Com movimento reduzido, tudo aparece e some sem animação.
+   - Sem JS, o SVG mostra o diagrama completo.
+
 Uso previsto: o Observer usa mensagens. O rate limiter usa mensagens e contadores. A fila de espera, o banco como fila e o State usam fichas.
 
 ## 8. Fica a cargo do construtor

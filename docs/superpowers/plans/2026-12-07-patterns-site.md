@@ -347,6 +347,40 @@ Não mudar textos nem linhas destacadas, salvo se uma mensagem contradisser a na
 
 ---
 
+### Task 6d: Revelação progressiva
+
+Spec: 7.8, item 7. Pedido do João depois de ver a 6c. Roda antes da Task 7.
+
+**Files:**
+- Modify: `src/lib/diagram/types.ts` (`appearAt?: number` em `DiagramNode` e `DiagramEdge`), `validate.ts` (+ teste), `step-state.ts` (+ teste), `src/components/StepPlayer.astro`, `step-player.ts`, `motion-player.ts`
+
+**Interfaces:**
+- `appearSteps(d: Diagram): { nodes: Record<string, number>; edges: Record<string, number> }`, puro, em `step-state.ts`, com índices 0-based. Regras da spec 7.8 item 7. Um elemento nunca citado entra no último passo, e `appearAt` (1-based no conteúdo) tem prioridade.
+- `StepState` ganha `visible: { nodes: Record<string, boolean>; edges: Record<string, boolean> }`. No último passo, tudo vale `true`.
+- Validador: `appearAt` precisa ser inteiro entre 1 e `steps.length`, senão dá erro com o id. Uma seta com `appearAt` menor que o de uma das suas caixas também dá erro.
+
+- [ ] **Step 1: Testes que falham:**
+  - Uma caixa citada só no passo 3 fica invisível nos passos 1 e 2 e visível no 3 e no 4.
+  - Uma seta citada no passo 2, com uma caixa que só entra no 3, entra no 3.
+  - Uma caixa ligada a uma seta citada no passo 2 entra no 2.
+  - Um elemento nunca citado entra no último passo.
+  - `appearAt` sobrescreve o cálculo.
+  - No último passo, tudo fica visível.
+  - Os erros do validador.
+- [ ] **Step 2:** Rodar `npm test`. Esperado: FAIL.
+- [ ] **Step 3:** Implementar o modelo e o cliente:
+  - Classe `.is-hidden` nos elementos ainda não revelados (`opacity: 0`, sem eventos de ponteiro).
+  - Ao avançar um passo, os que entram fazem fade com scale de 0.92 para 1 em 350 ms (caixas) e se desenham via `stroke-dasharray/dashoffset` em 500 ms (setas), com o rótulo fazendo fade.
+  - As mensagens do passo esperam o desenho das setas terminar.
+  - Voltar ou pular esconde ou mostra direto.
+  - `prefers-reduced-motion` não anima.
+  - Sem JS, tudo fica visível: o build não põe `.is-hidden`, só o script aplica.
+  - Cancelar no meio, com clique rápido, deixa o estado final certo.
+- [ ] **Step 4:** Conferir no navegador `/pt/observer/` (Próximo, ▶, voltar, clique rápido) e em 1920×1080. Confirmar que nenhuma seta ou caixa aparece antes da hora e que o passo 5 mostra tudo. Rodar `npm test && npm run build`.
+- [ ] **Step 5:** Commit `feat: progressive reveal of nodes and edges`
+
+---
+
 ### Task 7: Página Rate limiter (system design com estado numérico)
 
 **Files:** `src/content/pages/rate-limiter/{pt.mdx,en.mdx,diagram.ts}`
