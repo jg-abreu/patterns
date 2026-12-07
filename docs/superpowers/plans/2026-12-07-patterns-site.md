@@ -21,7 +21,8 @@
 - Snippets "No meu projeto": sempre `commit` SHA de 40 hex, nunca branch. URL raw: `https://raw.githubusercontent.com/jg-abreu/<repo>/<commit>/<path>`. Link: `https://github.com/jg-abreu/<repo>/blob/<commit>/<path>#L<start>-L<end>`. Falha de fetch ou recorte vazio = **build falha**. Cache em `.cache/snippets/` (no `.gitignore`).
 - Commits fixados (main em 2026-12-07): `portfolio` = `98e2ddbb47a6c31080db78c0a47aa60650588421`; `tutoring-management-system` = `3741dafc97d4d08a3414ac9a6a94ebd6c26bf95d`. Nunca apontar para `portfolio-api` nem `tutoring-management` (arquivados).
 - Código da aba Teoria: Java.
-- Sem biblioteca de animação: transições CSS e `stroke-dashoffset`.
+- Sem biblioteca de animação: transições CSS, `stroke-dashoffset` e `requestAnimationFrame`.
+- Movimento (spec 7.8): mensagens viajam pelas setas só ao avançar um passo; contadores contam; fichas deslizam entre caixas; ▶ Reproduzir avança sozinho e qualquer interação pausa; `prefers-reduced-motion` mostra tudo no estado final sem movimento.
 - `prefers-reduced-motion: reduce` desliga a animação das setas (`flow`), mas os estados continuam mudando.
 - Teclado: ← e → trocam de passo quando o foco está dentro do player.
 - Sem JS, cada página mostra o SVG no estado do passo 1 e a lista ordenada completa dos passos (título e texto).
@@ -228,6 +229,115 @@ deploy/nginx/patterns.conf
 
 ---
 
+### Task 6a: Movimento — modelo, validador e estado puro
+
+Spec: seção 7.8. Esta tarefa e as Tasks 6b e 6c foram acrescentadas em 2026-12-07, depois da Task 6, a pedido do João (os três níveis de movimento). Elas rodam **antes da Task 7**.
+
+**Files:**
+- Modify: `src/lib/diagram/types.ts`, `src/lib/diagram/validate.ts`, `src/lib/diagram/step-state.ts`
+- Create: `src/lib/diagram/motion.ts`
+- Test: `src/lib/diagram/validate.test.ts`, `src/lib/diagram/step-state.test.ts`, `src/lib/diagram/motion.test.ts`
+
+**Interfaces:**
+- Consumes: os tipos atuais e `computeStepState` (Tasks 2 e 4).
+- Produces (`types.ts`, aditivo, sem quebrar o conteúdo existente):
+  ```ts
+  interface StepMessage { edge: string; label?: L10n; reverse?: boolean; wave?: number }
+  interface DiagramToken { id: string; label: L10n; kind?: NodeKind }
+  type TokenPlacement = { at: string; slot?: number } | null;
+  // Step ganha: messages?: StepMessage[]; tokens?: Record<string, TokenPlacement>
+  // Diagram ganha: tokens?: DiagramToken[]
+  ```
+- `StepState` ganha:
+  - `nodeLabels: Record<string,string>` e `edgeLabels: Record<string,string>`, no lugar de `labels`. Os `labels` dos passos só valem para nós (R5). Isso corrige a colisão P4-3.
+  - `tokens: Record<string, { at: string; slot: number } | null>`. As posições acumulam dos passos 0..i, e um token nunca posicionado vale `null`.
+  - `messages: { edge: string; label: string; reverse: boolean; wave: number }[]`, com as mensagens **do próprio passo i**, já ordenadas por `wave`.
+- `motion.ts` (puro, usado pelo cliente):
+  - `numericTween(from: string, to: string, t: number): string | null`. Devolve `null` quando os textos não diferem só em números. Com `t` em [0,1], interpola cada número e arredonda para inteiro se os dois extremos forem inteiros. `numericTween('total 3','total 7',0.5) === 'total 5'`; `numericTween('aberto','pago',0.5) === null`.
+  - `tokenRect(node: DiagramNode, slot: number, count: number): { x: number; y: number; w: number; h: number }`. Fichas em fila dentro da caixa, abaixo do rótulo, com altura de 20, espaço de 6 e largura igual a `min(96, (node.w - 16 - 6*(count-1)) / count)`. A posição é determinística e não sai da caixa.
+  - `waves(messages): number[][]`, que agrupa os índices das mensagens por `wave` em ordem crescente.
+
+- [ ] **Step 1: Escrever os testes que falham.**
+  - Validador:
+    - `messages[].edge` desconhecido gera erro com `step N` e o id.
+    - `wave` negativo ou não inteiro gera erro.
+    - Token com id duplicado gera erro, e token com `label` sem `en` também.
+    - `tokens` de um passo citando um token não declarado gera erro.
+    - `at` que não é id de nó gera erro.
+    - `slot` negativo ou não inteiro gera erro.
+    - Um diagrama sem `messages` e sem `tokens` continua válido, e o Observer atual passa.
+  - `computeStepState`:
+    - O token posicionado no passo 1 continua no passo 3 se não for citado.
+    - `null` esconde o token.
+    - Um token nunca citado vale `null`.
+    - `messages` traz só as do passo atual, ordenadas por `wave`.
+    - Um nó e uma aresta com o mesmo id não colidem (`nodeLabels` e `edgeLabels` são separados).
+  - `motion.ts`:
+    - Os exemplos acima.
+    - `t=0` devolve `from` e `t=1` devolve `to`.
+    - Número decimal (`1.5 s` → `3.5 s`).
+    - Quantidade de números diferente entre os textos devolve `null`.
+    - `tokenRect` com `count` 1 e 3 fica dentro da caixa.
+- [ ] **Step 2: Rodar** `npm test`. Esperado: FAIL.
+- [ ] **Step 3: Implementar.** Atualizar os pontos que usam `state.labels` em `StepPlayer.astro` e `step-player.ts` para `nodeLabels`/`edgeLabels`, sem outra mudança visual.
+- [ ] **Step 4: Rodar** `npm test && npm run build`. Esperado: PASS, com a página do Observer idêntica.
+- [ ] **Step 5: Commit** `feat: motion model (messages, tokens) and pure helpers`
+
+---
+
+### Task 6b: Movimento — player animado e ▶ Reproduzir
+
+**Files:**
+- Modify: `src/components/StepPlayer.astro`, `src/components/step-player.ts`, `src/lib/i18n.ts` (+ teste de chaves)
+- Create: `src/components/motion-player.ts` (animações no DOM; o `step-player.ts` continua cuidando de estado e eventos)
+
+**Interfaces:**
+- Consumes: Task 6a (`computeStepState`, `numericTween`, `tokenRect`, `waves`).
+- Produces: novas chaves i18n `play` (`Reproduzir`/`Play`) e `pause` (`Pausar`/`Pause`).
+  - Markup: um `<g data-tokens>` com um `<g data-token="id">` por token (retângulo + texto) e um `<g data-messages>` vazio, onde o cliente cria as pílulas. O botão `[data-play]` fica ao lado de Anterior/Próximo.
+  - `motion-player.ts` exporta:
+    - `playMessages(root: Element, svg: SVGSVGElement, messages, opts: { reduced: boolean }): Promise<void>`. A pílula segue o `<path>` da aresta com `getTotalLength`/`getPointAtLength` em `requestAnimationFrame`, durante 800 ms por onda. Ao chegar, ela some com um fade. Com `reduced`, resolve na hora.
+    - `moveTokens(...)` usa transição CSS de `transform`.
+    - `tweenLabel(el, from, to, reduced)` usa `numericTween` durante 600 ms e cai num fade quando o resultado é `null`.
+    - `pulse(el)` adiciona e depois remove a classe `.is-pulse`.
+
+- [ ] **Step 1:** Adicionar as chaves `play`/`pause` com o teste de i18n. Rodar `npm test` e ver FAIL, depois implementar e ver PASS.
+- [ ] **Step 2:** Implementar a navegação:
+  - Viagens e animações só acontecem ao avançar exatamente um passo (Próximo, → ou ▶). Voltar ou pular aplica o estado final direto.
+  - Um clique durante uma animação cancela as animações em curso e aplica o estado final, sem deixar pílulas penduradas.
+  - Durante a reprodução, o player espera as ondas terminarem, depois mais 2500 ms, e avança. Ele para no último passo e o botão volta a mostrar ▶.
+  - Qualquer clique, tecla ou troca de aba pausa a reprodução.
+  - `prefers-reduced-motion` é lido com `matchMedia` e respeitado em tudo.
+- [ ] **Step 3:** Página temporária `src/pages/[locale]/demo.astro`, apagada antes do commit, com uma fixture que tem duas ondas de mensagens, um contador (`total 0` → `total 3`), um rótulo textual e duas fichas que trocam de caixa. Conferir no navegador:
+  - As pílulas seguem a curva e as ondas andam em sequência.
+  - O contador conta, o fade acontece e a ficha desliza.
+  - Clicar Próximo várias vezes rápido não deixa resíduos.
+  - Voltar não anima.
+  - ▶ vai até o fim e para, e um clique pausa.
+  - Com animação reduzida emulada (DevTools ou `matchMedia` falso), nada se move.
+  - Sem JS, as fichas aparecem nas posições do passo 1.
+- [ ] **Step 4: Rodar** `npm test && npm run build`. Esperado: PASS.
+- [ ] **Step 5: Commit** `feat: animated messages, live labels, moving tokens and autoplay`
+
+---
+
+### Task 6c: Observer com mensagens
+
+**Files:** `src/content/pages/observer/diagram.ts`
+
+Acrescentar `messages`:
+- Passo 3: pílula `Published` na aresta service→events.
+- Passo 4: `onPublished` na aresta events→cache.
+- Passo 5: `card v2` na aresta cache→visitor (onda 0) e, se fizer sentido, `settings.get()` na aresta de leitura cache→service com `reverse` conforme a direção desenhada (onda 0, antes do card, então use ondas 0 e 1).
+
+Não mudar textos nem linhas destacadas, salvo se uma mensagem contradisser a narração.
+
+- [ ] **Step 1:** Editar e rodar `npm test && npm run build`. Esperado: PASS.
+- [ ] **Step 2:** Percorrer `/pt/observer/` e `/en/observer/` com Próximo e com ▶, conferindo que cada pacote vai na direção certa.
+- [ ] **Step 3:** Commit `content: observer messages`
+
+---
+
 ### Task 7: Página Rate limiter (system design com estado numérico)
 
 **Files:** `src/content/pages/rate-limiter/{pt.mdx,en.mdx,diagram.ts}`
@@ -235,7 +345,7 @@ deploy/nginx/patterns.conf
 - `kind: system-design`, `order: 110`
 - `code.mine`: `portfolio` @ `98e2ddbb…421`, `api/src/main/java/dev/joaoabreu/portfolioapi/assistant/AssistantRateLimiter.java`, `lines: [28, 44]` (`acquire`)
 - Nós: `Cliente A`, `Cliente B`, `AssistantRequestFilter`, `AssistantRateLimiter` (sublabel muda: `janela 1 · total 0`), `AssistantService`.
-- Passos (6): pedido de A aceito (contadores sobem); A chega ao limite por cliente → `429` com `Retry-After`; B ainda passa; o limite global é atingido e B também recebe 429; a janela vira e os contadores zeram (`window != currentWindow`); teto de `maxClients` (um cliente novo é recusado mesmo com saldo). Os rótulos mostram os contadores mudando via `labels`.
+- Passos (6): pedido de A aceito (contadores sobem); A chega ao limite por cliente → `429` com `Retry-After`; B ainda passa; o limite global é atingido e B também recebe 429; a janela vira e os contadores zeram (`window != currentWindow`); teto de `maxClients` (um cliente novo é recusado mesmo com saldo). Os rótulos mostram os contadores mudando via `labels` (contam com `numericTween`), e cada requisição é uma **mensagem** (`429` volta com `reverse`).
 - Teoria: rate limiter de janela fixa genérico. O corpo compara com janela deslizante e token bucket, só em texto.
 
 - [ ] **Step 1–4:** mesmo ciclo da Task 6 (diagram → teste falha → mdx → build e conferência no preview → commit `content: rate limiter page`).
@@ -250,11 +360,11 @@ Todos os `commit` são os SHAs das Global Constraints. Antes de fixar `lines`, c
 |---|---|---|---|
 | 8a | `strategy` · pattern · 20 | portfolio · `api/src/main/java/dev/joaoabreu/portfolioapi/assistant/AssistantService.java` · `[18, 40]`; o corpo cita `AssistantModel.java` (interface, 6 linhas) e `GeminiAssistantModel.java:21` | Service recebe `AssistantModel` no construtor → chama `generate` → a implementação Gemini responde → trocar por outra implementação sem mudar o service (nó alternativo `OutroModelo` acende) |
 | 8b | `chain-of-responsibility` · pattern · 30 | tutoring-management-system · `src/main/java/com/joaoguilherme/tutoringmanagementsystem/config/JwtAuthenticationFilter.java` · `[30, 39]`; o corpo cita `SecurityConfig.java:38` (`addFilterBefore`) e `AssistantRequestFilter` | Requisição entra → filtro JWT lê o token e autentica → `filterChain.doFilter` passa adiante → próximo filtro → controller; variante: um filtro corta a corrente (401/413) |
-| 9a | `state` · pattern · 40 | tutoring-management-system · `…/service/SessionService.java` · `[130, 154]` | "Como eu fiz": transições de `EnrollmentStatus` com `if`. A aba Teoria mostra a versão refatorada com classes `Confirmed`/`Waitlisted`/`Cancelled`. Passos: matrícula confirmada → cancelar → status muda → regra de transição inválida (`InvalidEnrollmentStatusException`) |
+| 9a | `state` · pattern · 40 | tutoring-management-system · `…/service/SessionService.java` · `[130, 154]` | **Ficha** (a matrícula) movendo entre caixas de estado. "Como eu fiz": transições de `EnrollmentStatus` com `if`. A aba Teoria mostra a versão refatorada com classes `Confirmed`/`Waitlisted`/`Cancelled`. Passos: matrícula confirmada → cancelar → status muda → regra de transição inválida (`InvalidEnrollmentStatusException`) |
 | 9b | `repository` · pattern · 50 | tutoring-management-system · `…/repository/EnrollmentRepository.java` · `[12, 25]` | Service pede dados por um método com nome de negócio → Spring Data gera a consulta → banco → entidade volta; o DTO (`dto/EnrollmentResponse.java`) sai para o controller |
-| 10a | `db-queue-retry` · system-design · 120 | portfolio · `api/src/main/java/dev/joaoabreu/portfolioapi/contact/ContactDeliveryWorker.java` · `[22, 61]` | Mensagem gravada `pending` → worker reivindica com `FOR UPDATE SKIP LOCKED` (lease de 5 min, um segundo worker pula a linha travada) → SMTP ok → `sent`; caminho de falha: backoff `60s << (attempts-1)` → após 5 tentativas `failed` |
+| 10a | `db-queue-retry` · system-design · 120 | portfolio · `api/src/main/java/dev/joaoabreu/portfolioapi/contact/ContactDeliveryWorker.java` · `[22, 61]` | **Fichas** (mensagens) movendo entre `pending`/`sending`/`sent`/`failed`. Mensagem gravada `pending` → worker reivindica com `FOR UPDATE SKIP LOCKED` (lease de 5 min, um segundo worker pula a linha travada) → SMTP ok → `sent`; caminho de falha: backoff `60s << (attempts-1)` → após 5 tentativas `failed` |
 | 10b | `scheduled-cache` · system-design · 130 | portfolio · `…/profile/ProfileCardCache.java` · `[32, 50]` | `@Scheduled` a cada 15 min busca no GitHub → snapshot → render com ETag → visitante recebe do cache → `If-None-Match` → 304; o GitHub fora do ar mantém o último snapshot. Link para a página `observer`, porque é o mesmo arquivo |
-| 11a | `waitlist-promotion` · system-design · 140 | tutoring-management-system · `…/service/SessionService.java` · `[146, 165]` | Sessão cheia → aluno entra na fila (posição) → um confirmado cancela → o primeiro da fila é promovido e notificado (`SPOT_PROMOTED`) → posições renumeradas |
+| 11a | `waitlist-promotion` · system-design · 140 | tutoring-management-system · `…/service/SessionService.java` · `[146, 165]` | **Fichas** (alunos). Sessão cheia → aluno entra na fila (posição) → um confirmado cancela → o primeiro da fila é promovido e notificado (`SPOT_PROMOTED`) → posições renumeradas |
 | 11b | `deploy` · system-design · 150 | portfolio · `.github/workflows/deploy.yml` · (o bloco `rsync`; confira as linhas) · lang `yaml` | push na main → Actions faz o build → rsync para `/var/www/portfolio` → nginx serve o estático e faz proxy de `/api` para o Spring no Compose → Cloudflare na frente |
 
 Para cada linha: Step 1 diagram → Step 2 `npm test` falha → Step 3 mdx PT e EN → Step 4 `npm run build` e conferência no preview → Step 5 commit `content: <slug> page`.

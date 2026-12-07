@@ -26,7 +26,7 @@ O diferencial em relação a Refactoring.Guru, patterns.dev etc. é a aba **"No 
 **Não objetivos (v1)**
 - Catálogo completo do GoF ou de system design.
 - Contas, comentários, busca no servidor, painel de administração.
-- Simulações livres (arrastar, mudar parâmetros, física). Só avançar e voltar passos.
+- Simulações livres (arrastar, mudar parâmetros, física). O leitor só avança, volta ou aperta **▶ Reproduzir** (seção 7.8).
 - Exercícios, quizzes, progresso do leitor.
 
 **Antiobjetivos (fracasso mesmo que funcione)**
@@ -156,6 +156,25 @@ Um único componente Astro desenha o SVG estático (funciona sem JS) e um script
 ### 7.7 Visual
 - Mesma linguagem visual do portfólio (cores, fontes), para parecer da mesma família, mas com identidade própria no cabeçalho (proposta).
 - Tema claro e escuro, se o portfólio tiver os dois.
+
+### 7.8 Movimento (adendo de 2026-12-07, decidido pelo João: os três níveis)
+
+O player mostra, além do *onde*, **o que viaja e o que muda de lugar**. Tudo em SVG + JS/CSS, sem biblioteca de animação.
+
+1. **Mensagens pelas setas.** Um passo pode declarar `messages: [{ edge, label?, reverse?, wave? }]`. Ao **entrar** no passo avançando (Próximo, →, ▶), um "pacote" (pílula com rótulo) percorre o caminho da seta de `from` até `to` (ou ao contrário, com `reverse`). Mensagens com o mesmo `wave` (padrão 0) andam juntas; as ondas andam em ordem crescente. Cada viagem dura cerca de 800 ms. Ao voltar um passo, ou ao pular por clique, não há viagem: o estado final aparece direto.
+2. **Transições vivas.**
+   - Quando um rótulo muda e os dois textos só diferem em números (`total 3` → `total 4`), os números contam até o valor novo. Nos outros casos, o rótulo troca com um fade.
+   - A caixa cujo estado muda dá um "pulso" curto.
+3. **Fichas que mudam de lugar.** O diagrama pode declarar `tokens: [{ id, label, kind? }]`, que são itens móveis (um aluno, uma mensagem, uma matrícula). Cada passo pode posicioná-los com `tokens: { [id]: { at: nodeId, slot?: number } | null }`.
+   - `at` é a caixa onde a ficha fica, e `slot` é a posição dentro dela (0, 1, 2…, em fila).
+   - `null` esconde a ficha.
+   - Como os `labels`, as posições **acumulam**: uma ficha não citada num passo continua onde estava.
+   - A ficha desliza da posição antiga para a nova.
+4. **▶ Reproduzir / ⏸ Pausar.** Avança sozinho, espera as viagens terminarem e dá uma pausa de leitura (cerca de 2,5 s) entre passos. Para no último passo. Qualquer interação manual (clique, tecla, troca de aba) pausa.
+5. **Movimento reduzido.** Com `prefers-reduced-motion: reduce`, nada viaja nem conta: mensagens, fichas e números aparecem direto no estado final. O ▶ continua funcionando.
+6. **Sem JS.** O SVG mostra o passo 1 com as fichas nas posições dele, e a lista de passos continua completa.
+
+Uso previsto: o Observer usa mensagens. O rate limiter usa mensagens e contadores. A fila de espera, o banco como fila e o State usam fichas.
 
 ## 8. Fica a cargo do construtor
 - Coordenadas e desenho de cada diagrama; o número de passos (4 a 6 por página como referência).
