@@ -14,7 +14,7 @@ function decimals(text: string): number {
 export function numericTween(from: string, to: string, t: number): string | null {
   const a = from.match(NUMBER);
   const b = to.match(NUMBER);
-  if (!a || !b || a.length === 0 || a.length !== b.length) return null;
+  if (!a || !b || a.length !== b.length) return null;
   const skeletonFrom = from.split(NUMBER);
   const skeletonTo = to.split(NUMBER);
   if (skeletonFrom.length !== skeletonTo.length || skeletonFrom.some((part, i) => part !== skeletonTo[i])) return null;
@@ -36,15 +36,48 @@ const TOKEN_H = 20;
 const TOKEN_GAP = 6;
 const TOKEN_PAD = 8;
 const TOKEN_MAX_W = 96;
+const TOKEN_MIN_W = 24;
+/** Space between the node text and the token band, and between the band and the box bottom. */
+const TOKEN_TOP_GAP = 8;
+const TOKEN_BOTTOM_GAP = 4;
 
-/** Slot `slot` of `count` tokens lined up along the bottom of the box, centered and never outside it. */
-export function tokenRect(node: DiagramNode, slot: number, count: number): { x: number; y: number; w: number; h: number } {
-  const n = Math.max(1, count);
-  const w = Math.min(TOKEN_MAX_W, (node.w - 2 * TOKEN_PAD - TOKEN_GAP * (n - 1)) / n);
+// Text geometry of a node, relative to the box center. StepPlayer.astro draws with these, so
+// tokens (placed from the same numbers) cannot drift onto the text.
+export const LABEL_DY_PLAIN = 5;
+export const LABEL_DY_WITH_SUB = -4;
+export const SUBLABEL_DY = 14;
+export const TEXT_DESCENT = 4;
+
+/** Y of the bottom of the node's text block (label, plus sublabel when the node has one). */
+export function textBottom(node: DiagramNode, hasSublabel: boolean): number {
+  return node.y + node.h / 2 + (hasSublabel ? SUBLABEL_DY : LABEL_DY_PLAIN) + TEXT_DESCENT;
+}
+
+/** Smallest node height that fits the text, a token band and the margins. */
+export function minTokenNodeHeight(hasSublabel: boolean): number {
+  const below = (hasSublabel ? SUBLABEL_DY : LABEL_DY_PLAIN) + TEXT_DESCENT + TOKEN_TOP_GAP + TOKEN_H + TOKEN_BOTTOM_GAP;
+  return 2 * below;
+}
+
+/**
+ * Slot `slot` of `count` tokens in a row below the node text, centered and inside the box.
+ * Callers pass count = (highest visible slot on that node) + 1; `slot` is clamped to [0, count-1]
+ * and a token is never narrower than 24.
+ */
+export function tokenRect(
+  node: DiagramNode,
+  slot: number,
+  count: number,
+  hasSublabel = false,
+): { x: number; y: number; w: number; h: number } {
+  const n = Math.max(1, Math.trunc(count) || 1);
+  const k = Math.min(Math.max(Math.trunc(slot) || 0, 0), n - 1);
+  const w = Math.max(TOKEN_MIN_W, Math.min(TOKEN_MAX_W, (node.w - 2 * TOKEN_PAD - TOKEN_GAP * (n - 1)) / n));
   const total = n * w + TOKEN_GAP * (n - 1);
+  const lowest = node.y + node.h - TOKEN_BOTTOM_GAP - TOKEN_H;
   return {
-    x: node.x + (node.w - total) / 2 + slot * (w + TOKEN_GAP),
-    y: node.y + node.h - TOKEN_PAD / 2 - TOKEN_H,
+    x: node.x + (node.w - total) / 2 + k * (w + TOKEN_GAP),
+    y: Math.min(textBottom(node, hasSublabel) + TOKEN_TOP_GAP, lowest),
     w,
     h: TOKEN_H,
   };

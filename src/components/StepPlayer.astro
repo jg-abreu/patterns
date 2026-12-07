@@ -3,6 +3,7 @@
 // Theory / In-my-project code tabs on the right). The HTML is the first step, fully drawn, plus an
 // ordered list of every step, so it reads fine without JavaScript; step-player.ts takes over in the
 // browser and hides that list.
+import { LABEL_DY_PLAIN, LABEL_DY_WITH_SUB, SUBLABEL_DY } from '../lib/diagram/motion.ts';
 import { computeStepState } from '../lib/diagram/step-state.ts';
 import type { Diagram, DiagramNode } from '../lib/diagram/types.ts';
 import { t, type Locale } from '../lib/i18n.ts';
@@ -109,11 +110,11 @@ const total = diagram.steps.length;
 					return (
 						<g class={nodeClass(n.id)} data-node={n.id} data-kind={n.kind}>
 							<rect x={n.x} y={n.y} width={n.w} height={n.h} rx="10" />
-							<text class="node-label" x={r(c.x)} y={r(sub ? c.y - 4 : c.y + 5)} text-anchor="middle">
+							<text class="node-label" x={r(c.x)} y={r(sub ? c.y + LABEL_DY_WITH_SUB : c.y + LABEL_DY_PLAIN)} text-anchor="middle">
 								{n.label[locale]}
 							</text>
 							{sub && (
-								<text class="node-sublabel" x={r(c.x)} y={r(c.y + 14)} text-anchor="middle" data-label={n.id}>
+								<text class="node-sublabel" x={r(c.x)} y={r(c.y + SUBLABEL_DY)} text-anchor="middle" data-label={n.id}>
 									{first.nodeLabels[n.id] ?? ''}
 								</text>
 							)}

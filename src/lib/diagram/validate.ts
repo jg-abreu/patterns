@@ -1,4 +1,5 @@
 import type { Diagram, L10n } from './types.ts';
+import { minTokenNodeHeight } from './motion.ts';
 
 const LANGS = ['pt', 'en'] as const;
 
@@ -110,6 +111,29 @@ export function validateDiagram(d: Diagram, slug: string): string[] {
       }
     }
   });
+
+  // Tokens: nodes that host them must fit them, and two visible tokens cannot share a slot.
+  const relabeled = new Set(d.steps.flatMap((s) => Object.keys(s.labels ?? {})));
+  const tokenHosts = new Set<string>();
+  const where = new Map<string, { at: string; slot: number } | null>();
+  d.steps.forEach((s, i) => {
+    for (const [id, place] of Object.entries(s.tokens ?? {})) {
+      where.set(id, place === null || !place ? null : { at: place.at, slot: place.slot ?? 0 });
+      if (place && nodeIds.has(place.at)) tokenHosts.add(place.at);
+    }
+    const seen = new Map<string, string>();
+    for (const [id, place] of where) {
+      if (!place) continue;
+      const key = `${place.at}#${place.slot}`;
+      if (seen.has(key)) err(`step ${i + 1} node "${place.at}" slot ${place.slot} holds two tokens ("${seen.get(key)}" and "${id}")`);
+      else seen.set(key, id);
+    }
+  });
+  for (const n of d.nodes) {
+    if (!tokenHosts.has(n.id)) continue;
+    const min = minTokenNodeHeight(Boolean(n.sublabel) || relabeled.has(n.id));
+    if (n.h < min) err(`node "${n.id}" too short for tokens (min h ${min})`);
+  }
 
   return errors;
 }
