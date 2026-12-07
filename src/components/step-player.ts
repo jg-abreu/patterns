@@ -116,6 +116,8 @@ function setup(root: HTMLElement) {
 	const prev = root.querySelector<HTMLButtonElement>('[data-prev]')!;
 	const next = root.querySelector<HTMLButtonElement>('[data-next]')!;
 	const play = root.querySelector<HTMLButtonElement>('[data-play]')!;
+	const playIcon = play.querySelector<HTMLElement>('[data-play-icon]')!;
+	const playText = play.querySelector<HTMLElement>('[data-play-text]')!;
 	const count = root.querySelector<HTMLElement>('[data-count]')!;
 	const title = root.querySelector<HTMLElement>('[data-title]')!;
 	const text = root.querySelector<HTMLElement>('[data-text]')!;
@@ -291,8 +293,10 @@ function setup(root: HTMLElement) {
 		if (playing === on) return;
 		playing = on;
 		playRun += 1;
-		play.setAttribute('aria-pressed', String(on));
-		setText(play, on ? play.dataset.pauseLabel! : play.dataset.playLabel!);
+		// The visible label is the accessible name and names the action; the glyph is aria-hidden.
+		play.classList.toggle('is-playing', on);
+		setText(playIcon, on ? '⏸︎' : '▶︎');
+		setText(playText, on ? play.dataset.pauseLabel! : play.dataset.playLabel!);
 	}
 
 	const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
