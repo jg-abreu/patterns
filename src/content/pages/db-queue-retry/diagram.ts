@@ -72,9 +72,9 @@ const status = (id: string, label: string, sub: [string, string], x: number, y: 
 	label: L(label, label),
 	sublabel: L(sub[0], sub[1]),
 	x,
-	y,
+	y: y - 6, // grown 12 around the same center so tokens get room below
 	w: 190,
-	h: 100,
+	h: 112,
 	kind: 'object' as const,
 });
 const PENDING = [260, 180] as const;

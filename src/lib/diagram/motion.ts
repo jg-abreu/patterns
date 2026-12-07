@@ -34,12 +34,15 @@ export function numericTween(from: string, to: string, t: number): string | null
 
 const TOKEN_H = 20;
 const TOKEN_GAP = 6;
-const TOKEN_PAD = 8;
+/** Space between the token row and the box's left and right edges. */
+const TOKEN_PAD = 14;
+/** Horizontal room the token's own text leaves inside the pill. */
+const TOKEN_TEXT_PAD = 8;
 const TOKEN_MAX_W = 96;
 const TOKEN_MIN_W = 24;
 /** Space between the node text and the token band, and between the band and the box bottom. */
 const TOKEN_TOP_GAP = 8;
-const TOKEN_BOTTOM_GAP = 4;
+const TOKEN_BOTTOM_GAP = 10;
 
 // Text geometry of a node, relative to the box center. StepPlayer.astro draws with these, so
 // tokens (placed from the same numbers) cannot drift onto the text.
@@ -74,10 +77,13 @@ export function tokenRect(
   const k = Math.min(Math.max(Math.trunc(slot) || 0, 0), n - 1);
   const w = Math.max(TOKEN_MIN_W, Math.min(TOKEN_MAX_W, (node.w - 2 * TOKEN_PAD - TOKEN_GAP * (n - 1)) / n));
   const total = n * w + TOKEN_GAP * (n - 1);
+  // The band runs from just below the text to TOKEN_BOTTOM_GAP above the box bottom; the row
+  // sits centered in it, so taller boxes get even space above and below the tokens.
+  const highest = textBottom(node, hasSublabel) + TOKEN_TOP_GAP;
   const lowest = node.y + node.h - TOKEN_BOTTOM_GAP - TOKEN_H;
   return {
     x: node.x + (node.w - total) / 2 + k * (w + TOKEN_GAP),
-    y: Math.min(textBottom(node, hasSublabel) + TOKEN_TOP_GAP, lowest),
+    y: lowest >= highest ? (highest + lowest) / 2 : lowest,
     w,
     h: TOKEN_H,
   };
@@ -128,6 +134,6 @@ const TOKEN_CHAR_W = 6.2;
 
 /** The token's label, cut with an ellipsis when it would not fit a token `w` wide. */
 export function fitTokenLabel(label: string, w: number): string {
-  const max = Math.max(1, Math.floor((w - TOKEN_PAD) / TOKEN_CHAR_W));
+  const max = Math.max(1, Math.floor((w - TOKEN_TEXT_PAD) / TOKEN_CHAR_W));
   return label.length <= max ? label : `${label.slice(0, Math.max(1, max - 1)).trimEnd()}…`;
 }

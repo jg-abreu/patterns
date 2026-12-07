@@ -166,11 +166,11 @@ test('token slot negative or non-integer', () => {
 
 test('node too short for tokens', () => {
   const errs = run((d) => { tok(d); d.steps[0].tokens = { t1: { at: 'a' } }; });
-  assert.ok(errs.some((e) => e.includes('node "a" too short for tokens (min h 82)')), errs.join('\n'));
-  const ok = run((d) => { tok(d); d.nodes[0].h = 82; d.steps[0].tokens = { t1: { at: 'a' } }; });
+  assert.ok(errs.some((e) => e.includes('node "a" too short for tokens (min h 94)')), errs.join('\n'));
+  const ok = run((d) => { tok(d); d.nodes[0].h = 94; d.steps[0].tokens = { t1: { at: 'a' } }; });
   assert.deepEqual(ok, []);
-  const sub = run((d) => { tok(d); d.nodes[0].h = 90; d.nodes[0].sublabel = { pt: 'x', en: 'x' }; d.steps[0].tokens = { t1: { at: 'a' } }; });
-  assert.ok(sub.some((e) => e.includes('min h 100')), sub.join('\n'));
+  const sub = run((d) => { tok(d); d.nodes[0].h = 100; d.nodes[0].sublabel = { pt: 'x', en: 'x' }; d.steps[0].tokens = { t1: { at: 'a' } }; });
+  assert.ok(sub.some((e) => e.includes('min h 112')), sub.join('\n'));
 });
 
 test('two visible tokens sharing a slot', () => {

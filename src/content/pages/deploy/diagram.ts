@@ -49,9 +49,9 @@ const box = (id: string, label: [string, string], sub: [string, string], x: numb
 	label: L(label[0], label[1]),
 	sublabel: L(sub[0], sub[1]),
 	x,
-	y,
+	y: y - 6, // grown 12 around the same center so tokens get room below
 	w,
-	h: 100,
+	h: 112,
 	kind,
 });
 
@@ -156,8 +156,8 @@ const project: Diagram = {
 		box('nginx', ['nginx', 'nginx'], ['/var/www/portfolio', '/var/www/portfolio'], 270, 210, 220, 'service'),
 		box('visitor', ['Visitante', 'Visitor'], ['joaoabreu.dev', 'joaoabreu.dev'], 20, 390, 220, 'client'),
 		box('cloudflare', ['Cloudflare', 'Cloudflare'], ['proxy + TLS', 'proxy + TLS'], 270, 390, 220, 'service'),
-		box('apiA', ['Spring · api', 'Spring · api'], ['Compose · :8080', 'Compose · :8080'], 520, 150, 220, 'service'),
-		box('apiB', ['Spring · api-b', 'Spring · api-b'], ['Compose · :8081', 'Compose · :8081'], 520, 270, 220, 'service'),
+		box('apiA', ['Spring · api', 'Spring · api'], ['Compose · :8080', 'Compose · :8080'], 520, 138, 220, 'service'),
+		box('apiB', ['Spring · api-b', 'Spring · api-b'], ['Compose · :8081', 'Compose · :8081'], 520, 282, 220, 'service'),
 	],
 	edges: [
 		{ id: 'push', from: 'repo', to: 'actions' },
